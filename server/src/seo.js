@@ -250,9 +250,6 @@ export async function resolveDocument(urlPath) {
     return legalDocument(path.slice(1));
   }
   if (path === "/terms") return notFound(path);
-  if (path === "/contributors") return contributorsDocument();
-  const contributor = path.match(/^\/contributors\/([^/]+)$/);
-  if (contributor) return contributorDocument(contributor[1]);
   if (PAGES[path]) return staticDocument(path);
   return notFound(path);
 }
