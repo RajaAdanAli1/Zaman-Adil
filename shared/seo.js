@@ -8,6 +8,26 @@ export const SOCIAL = {
   alt: "Dr. Adil Zaman, political scientist at the University of Gujrat",
 };
 
+export const ACADEMIC_PROFILES = [
+  {
+    label: "University profile",
+    href: "https://uog.edu.pk/faculty/ynj57cea53c00c28/adil-zaman",
+  },
+  {
+    label: "Google Scholar profile",
+    href: "https://scholar.google.com/citations?user=PKR-O14AAAAJ",
+  },
+  {
+    label: "ORCID profile",
+    // Add the public ORCID URL when the record is available, e.g. https://orcid.org/0000-0000-0000-0000
+    href: "",
+  },
+  {
+    label: "ResearchGate profile",
+    href: "https://www.researchgate.net/profile/Adil-Zaman",
+  },
+];
+
 export const PROFILE = {
   name: "Dr. Adil Zaman",
   jobTitle: "Political Scientist",
@@ -21,8 +41,7 @@ export const PROFILE = {
     "Dr. Adil Zaman researches elections, political behaviour, democratic institutions and the changing politics of Pakistan and South Asia.",
   imagePath: "/media/portrait.jpg",
   profiles: [
-    "https://uog.edu.pk/faculty/ynj57cea53c00c28/adil-zaman",
-    "https://scholar.google.com/citations?user=PKR-O14AAAAJ",
+    ...ACADEMIC_PROFILES.map((item) => item.href).filter(Boolean),
     "https://www.linkedin.com/in/adil-zaman-0a750060",
   ],
   knowsAbout: [
@@ -43,7 +62,12 @@ export const PAGES = {
   "/about": {
     title: "About Dr. Adil Zaman | Political Scientist & Researcher",
     description:
-      "Dr. Adil Zaman is a political scientist, researcher and academic specialising in elections, political behaviour, democratic institutions and South Asian politics.",
+      "Dr. Adil Zaman is a political scientist at the University of Gujrat specialising in elections, political behaviour and South Asian politics.",
+  },
+  "/contributors": {
+    title: "Contributors",
+    description:
+      "Writers and researchers who contribute opinion, reviews and commentary on zamanadil.com.",
   },
   "/expertise": {
     title: "Research Expertise",
@@ -191,9 +215,11 @@ function personNode() {
       addressLocality: "Gujrat",
       addressCountry: "PK",
     },
+    telephone: `${PROFILE.telephone};ext=${PROFILE.telephoneExtension}`,
     contactPoint: {
       "@type": "ContactPoint",
       email: PROFILE.email,
+      telephone: `${PROFILE.telephone};ext=${PROFILE.telephoneExtension}`,
       contactType: "academic",
       availableLanguage: ["English", "Urdu"],
     },
@@ -301,22 +327,36 @@ export function breadcrumbNode(items) {
 }
 
 export function articleNode(article, path) {
+  const keywords = [
+    article.focusKeyphrase,
+    ...(Array.isArray(article.secondaryKeywords) ? article.secondaryKeywords : []),
+    ...(Array.isArray(article.tags) ? article.tags : []),
+  ].filter(Boolean);
+  const author = article.author && !/adil zaman/i.test(article.author)
+    ? {
+        "@type": "Person",
+        name: article.author,
+        ...(article.authorImage ? { image: absoluteUrl(article.authorImage) } : {}),
+        ...(article.contributorSlug ? { url: absoluteUrl(`/contributors/${article.contributorSlug}`) } : {}),
+      }
+    : { "@id": `${ORIGIN}/#person` };
   return {
     "@type": article.kind === "review" ? "Review" : "BlogPosting",
     "@id": `${absoluteUrl(path)}#article`,
-    headline: article.title,
-    description: clip(article.excerpt || article.subtitle || article.title),
+    headline: article.seoTitle || article.title,
+    description: clip(article.metaDescription || article.excerpt || article.subtitle || article.title),
     datePublished: article.date,
     ...(article.updatedAt ? { dateModified: article.updatedAt } : {}),
     inLanguage: article.alt?.lang
       ? [article.lang === "ur" ? "ur" : "en", article.alt.lang === "ur" ? "ur" : "en"]
       : (article.lang === "ur" ? "ur" : "en"),
     image: absoluteUrl(article.image || SOCIAL.path),
-    author: { "@id": `${ORIGIN}/#person` },
-    publisher: { "@id": `${ORIGIN}/#person` },
+    author,
+    publisher: { "@id": `${ORIGIN}/#organization` },
     mainEntityOfPage: { "@id": `${absoluteUrl(path)}#webpage` },
     isAccessibleForFree: true,
     articleSection: article.category || undefined,
+    ...(keywords.length ? { keywords: keywords.join(", ") } : {}),
     ...(article.doi ? { sameAs: `https://doi.org/${String(article.doi).replace(/^https?:\/\/(dx\.)?doi\.org\//i, "")}` } : {}),
   };
 }

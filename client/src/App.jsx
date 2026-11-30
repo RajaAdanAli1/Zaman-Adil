@@ -12,6 +12,8 @@ const Archive = lazy(() => loadWriting().then((mod) => ({ default: mod.Archive }
 const ArticlePage = lazy(() => loadWriting().then((mod) => ({ default: mod.ArticlePage })));
 const loadPages = () => import("./pages/Pages");
 const About = lazy(() => loadPages().then((mod) => ({ default: mod.About })));
+const Contributors = lazy(() => loadPages().then((mod) => ({ default: mod.Contributors })));
+const ContributorPage = lazy(() => loadPages().then((mod) => ({ default: mod.ContributorPage })));
 const Expertise = lazy(() => loadPages().then((mod) => ({ default: mod.Expertise })));
 const Projects = lazy(() => loadPages().then((mod) => ({ default: mod.Projects })));
 const Services = lazy(() => loadPages().then((mod) => ({ default: mod.Services })));
@@ -34,6 +36,8 @@ export default function App() {
             <Routes>
               <Route index element={<Home />} />
               <Route path="about" element={<About />} />
+              <Route path="contributors" element={<Contributors />} />
+              <Route path="contributors/:slug" element={<ContributorPage />} />
               <Route path="expertise" element={<Expertise />} />
               <Route path="publications" element={<Publications />} />
               <Route path="publications/:slug" element={<PublicationPage />} />

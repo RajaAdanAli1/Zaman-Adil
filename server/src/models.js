@@ -57,6 +57,13 @@ const articleSchema = new mongoose.Schema(
     image: { type: String, default: "" },
     imageAlt: { type: String, default: "" },
     author: { type: String, default: "Dr. Adil Zaman" },
+    authorImage: { type: String, default: "" },
+    contributorSlug: { type: String, default: "" },
+    seoTitle: { type: String, default: "" },
+    metaDescription: { type: String, default: "" },
+    focusKeyphrase: { type: String, default: "" },
+    secondaryKeywords: { type: [String], default: [] },
+    tags: { type: [String], default: [] },
     lang: { type: String, default: "en" },
     citation: { type: String, default: "" },
     doi: { type: String, default: "" },
@@ -69,6 +76,16 @@ const articleSchema = new mongoose.Schema(
 );
 articleSchema.index({ kind: 1, published: 1, date: -1 });
 articleSchema.index({ published: 1, slug: 1 });
+articleSchema.index({ tags: 1 });
+
+const messageReplySchema = new mongoose.Schema(
+  {
+    body: { type: String, required: true, maxlength: 5000 },
+    from: { type: String, default: "zamanuog@gmail.com", maxlength: 180 },
+    sentAt: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
 
 const messageSchema = new mongoose.Schema({
   name: { type: String, maxlength: 120 },
@@ -80,6 +97,7 @@ const messageSchema = new mongoose.Schema({
   message: { type: String, maxlength: 5000 },
   ipHash: { type: String, default: "", maxlength: 64 },
   isRead: { type: Boolean, default: false },
+  replies: { type: [messageReplySchema], default: [] },
   createdAt: { type: Date, default: Date.now },
 });
 messageSchema.index({ createdAt: -1 });
@@ -105,6 +123,9 @@ const commentSchema = new mongoose.Schema({
   name: { type: String, required: true, maxlength: 120 },
   email: { type: String, default: "", maxlength: 180 },
   body: { type: String, required: true, maxlength: 2000 },
+  reply: { type: String, default: "", maxlength: 2000 },
+  repliedAt: { type: Date, default: null },
+  repliedBy: { type: String, default: "", maxlength: 120 },
   ipHash: { type: String, default: "", maxlength: 64 },
   createdAt: { type: Date, default: Date.now },
 });
@@ -122,6 +143,23 @@ const projectSchema = new mongoose.Schema(
 );
 projectSchema.index({ published: 1, sortOrder: 1, updatedAt: -1 });
 
+const contributorSchema = new mongoose.Schema(
+  {
+    slug: { type: String, required: true, unique: true },
+    name: { type: String, required: true, maxlength: 120 },
+    role: { type: String, default: "Contributor", maxlength: 120 },
+    bio: { type: String, default: "", maxlength: 2000 },
+    image: { type: String, default: "" },
+    email: { type: String, default: "", maxlength: 180 },
+    affiliation: { type: String, default: "", maxlength: 200 },
+    website: { type: String, default: "" },
+    published: { type: Boolean, default: true },
+    sortOrder: { type: Number, default: 0 },
+  },
+  { timestamps: true }
+);
+contributorSchema.index({ published: 1, sortOrder: 1, name: 1 });
+
 export const Publication = mongoose.model("Publication", publicationSchema);
 export const Article = mongoose.model("Article", articleSchema);
 export const Message = mongoose.model("Message", messageSchema);
@@ -129,3 +167,4 @@ export const User = mongoose.model("User", userSchema);
 export const Pageview = mongoose.model("Pageview", pageviewSchema);
 export const Comment = mongoose.model("Comment", commentSchema);
 export const Project = mongoose.model("Project", projectSchema);
+export const Contributor = mongoose.model("Contributor", contributorSchema);

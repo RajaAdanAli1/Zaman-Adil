@@ -70,6 +70,15 @@ export function Comments({ slug, kind }) {
                 <span>{formatDate(String(item.createdAt).slice(0, 10), reading.lang)}</span>
               </p>
               <p className="comment-body">{item.body}</p>
+              {item.reply && (
+                <div className="comment-reply">
+                  <p className="comment-meta">
+                    <strong>{item.repliedBy || "Dr. Adil Zaman"}</strong>
+                    {item.repliedAt && <span>{formatDate(String(item.repliedAt).slice(0, 10), reading.lang)}</span>}
+                  </p>
+                  <p className="comment-body">{item.reply}</p>
+                </div>
+              )}
             </li>
           ))}
         </ul>

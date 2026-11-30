@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { safeHref } from "../../../shared/links.js";
 import { enquiries, expertise, interests, services } from "../content";
@@ -9,9 +9,15 @@ import { selectEdition, textLang, typeLabel } from "../../../shared/reading.js";
 import { LiveText } from "../components/LiveText";
 import { useReading } from "../reading";
 import { ISSUED, PROPRIETOR, instruments } from "../legalDocuments";
+import { ACADEMIC_PROFILES, PROFILE } from "../../../shared/seo.js";
+import { StoryCard } from "../components/Cards";
 
 export function About() {
-  usePage("About", "Dr. Adil Zaman is a political scientist, researcher and academic specialising in elections, political behaviour, democratic institutions and South Asian politics.");
+  usePage(
+    "About",
+    "Dr. Adil Zaman is a political scientist at the University of Gujrat specialising in elections, political behaviour and South Asian politics."
+  );
+  const profiles = ACADEMIC_PROFILES.filter((item) => item.href);
   return (
     <article>
       <header className="page-hero scene is-ready" data-scene="university">
@@ -23,25 +29,23 @@ export function About() {
       <div className="frame about-grid">
         <div className="prose">
           <h2>Professional Introduction</h2>
-          <p>Dr. Adil Zaman is a political scientist, researcher and academic specialising in elections, political behaviour, democratic institutions and South Asian politics.</p>
-          <p>He serves as a faculty member in the Department of Political Science and International Relations at the University of Gujrat, Pakistan, where he has been associated with teaching, research and academic supervision since 2014.</p>
-          <p>His academic work combines political analysis with empirical research, including survey research, electoral data analysis and comparative approaches.</p>
-          <p>A major strand of his research examines electoral integrity, electoral campaigns, voting behaviour, political participation and democratic institutions in Pakistan and South Asia.</p>
-          <h2>Research Orientation</h2>
-          <p>My research is located at the intersection of comparative politics, electoral studies and political behaviour.</p>
-          <p>I am particularly interested in understanding how citizens experience elections, how political campaigns influence electoral choices, how institutions affect democratic legitimacy and how patterns of political participation vary across social and political contexts.</p>
-          <p>Pakistan remains central to much of my research, while comparative analysis across South Asia provides a wider framework for understanding these political processes.</p>
+          <p>Dr. Adil Zaman is a political scientist at the University of Gujrat, working on elections, political behaviour, democratic institutions and South Asian politics.</p>
+          <p>He teaches in the Department of Political Science and International Relations and supervises research on electoral integrity, campaigns, voting behaviour and political participation.</p>
+          <p>This site gathers his publications, research reviews, opinion writing and academic profiles in one place.</p>
           <h2>Research Interests</h2>
           <ul className="chips">{interests.map((item) => <li key={item}>{item}</li>)}</ul>
-          <h2>Teaching</h2>
-          <p>My teaching interests cover political science and international relations, particularly comparative politics, political institutions, international relations theory, political ideologies, parliamentary studies and the politics of South Asia.</p>
-          <p>My teaching approach emphasises conceptual understanding, empirical evidence and the application of political science theories to contemporary political developments.</p>
-          <h2>Research Supervision</h2>
-          <p>I supervise research in political science and related areas, particularly projects involving elections, political behaviour, democratic institutions, political participation, public opinion and South Asian politics.</p>
-          <p>Research supervision emphasises clear research questions, appropriate methodology, systematic analysis and the development of academically rigorous research.</p>
-          <h2>Academic and Professional Engagement</h2>
-          <p>My wider academic interests include research collaboration, academic publishing, research methodology, curriculum development, research consultancy and the communication of political science research to wider audiences.</p>
-          <p>Through zamanadil.com, I aim to connect academic research, empirical analysis and contemporary political discussion in an accessible and professionally organised platform.</p>
+          <h2>Academic profiles</h2>
+          <p>Use these consistent profile links when citing or verifying Dr. Adil Zaman’s academic identity:</p>
+          <ul className="profile-links">
+            {profiles.map((item) => (
+              <li key={item.href}>
+                <a className="text-link" href={item.href} target="_blank" rel="noopener noreferrer">{item.label}</a>
+              </li>
+            ))}
+          </ul>
+          {!ACADEMIC_PROFILES.find((item) => item.label.startsWith("ORCID"))?.href && (
+            <p className="note">An ORCID profile link will be added here once the public record is available.</p>
+          )}
           <p><Link className="btn line" to="/publications">View Publications</Link></p>
         </div>
         <aside className="sticky">
@@ -52,10 +56,121 @@ export function About() {
           <div className="aside-card">
             <h2>Academic base</h2>
             <p>Department of Political Science & International Relations<br />University of Gujrat<br />Pakistan</p>
-            <p><a className="text-link" href="mailto:adil.zaman@uog.edu.pk">adil.zaman@uog.edu.pk</a></p>
+            <p><a className="text-link" href={`mailto:${PROFILE.email}`}>{PROFILE.email}</a></p>
+            <p><a className="text-link" href={`tel:${PROFILE.telephone}`}>{PROFILE.telephone}</a>{PROFILE.telephoneExtension ? ` ext. ${PROFILE.telephoneExtension}` : ""}</p>
             <p><Link className="text-link" to="/contact">Contact Dr. Adil Zaman</Link></p>
           </div>
         </aside>
+      </div>
+    </article>
+  );
+}
+
+export function Contributors() {
+  const [items, setItems] = useState(null);
+  usePage("Contributors", "Writers and researchers who contribute opinion, reviews and commentary on zamanadil.com.");
+
+  useEffect(() => {
+    api("/api/contributors")
+      .then((payload) => setItems(Array.isArray(payload?.items) ? payload.items : []))
+      .catch(() => setItems([]));
+  }, []);
+
+  return (
+    <article>
+      <header className="page-hero scene is-ready" data-scene="seminar">
+        <div className="frame">
+          <p className="eyebrow"><span>Writing</span></p>
+          <h1>Contributors</h1>
+          <p className="lede">Profiles of writers who share opinion, reviews and commentary on this site. New contributor pages are added when their work is published.</p>
+        </div>
+      </header>
+      <div className="frame page-pad">
+        {items == null ? (
+          <p className="note">Loading…</p>
+        ) : items.length === 0 ? (
+          <p className="note">Contributor profiles will appear here as writers share their work.</p>
+        ) : (
+          <div className="contributor-grid">
+            {items.map((item) => (
+              <article className="contributor-card" key={item.slug}>
+                {safeHref(item.image) && (
+                  <img src={safeHref(item.image)} alt="" width="96" height="96" decoding="async" />
+                )}
+                <div>
+                  <h2><Link to={`/contributors/${item.slug}`}>{item.name}</Link></h2>
+                  <p className="kicker">{item.role}</p>
+                  {item.affiliation && <p>{item.affiliation}</p>}
+                  {item.bio && <p>{item.bio}</p>}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}
+
+export function ContributorPage() {
+  const { slug } = useParams();
+  const [data, setData] = useState(null);
+  const [missing, setMissing] = useState(false);
+
+  useEffect(() => {
+    setData(null);
+    setMissing(false);
+    api(`/api/contributors/${encodeURIComponent(slug)}`)
+      .then(setData)
+      .catch(() => setMissing(true));
+  }, [slug]);
+
+  usePage(
+    data?.contributor?.name || "Contributor",
+    data?.contributor?.bio || "Contributor profile on zamanadil.com.",
+    { image: data?.contributor?.image || "" }
+  );
+
+  if (missing) {
+    return (
+      <article className="page-hero frame">
+        <h1>This contributor could not be found.</h1>
+        <p><Link className="btn line" to="/contributors">Back to contributors</Link></p>
+      </article>
+    );
+  }
+  if (!data?.contributor) return <article className="page-hero frame"><p>Loading…</p></article>;
+
+  const person = data.contributor;
+  return (
+    <article>
+      <header className="page-hero scene is-ready" data-scene="seminar">
+        <div className="frame contributor-hero">
+          {safeHref(person.image) && (
+            <img className="contributor-photo" src={safeHref(person.image)} alt={person.name} width="128" height="128" decoding="async" />
+          )}
+          <div>
+            <p className="eyebrow"><span>Contributor</span></p>
+            <h1>{person.name}</h1>
+            <p className="lede">{person.role}{person.affiliation ? ` · ${person.affiliation}` : ""}</p>
+            {person.bio && <p>{person.bio}</p>}
+            {safeHref(person.website) && (
+              <p><a className="text-link" href={safeHref(person.website)} target="_blank" rel="noopener noreferrer">Website</a></p>
+            )}
+          </div>
+        </div>
+      </header>
+      <div className="frame page-pad">
+        <h2>Contributions</h2>
+        {(!data.articles || data.articles.length === 0) ? (
+          <p className="note">No published pieces are linked yet.</p>
+        ) : (
+          <div className="story-grid">
+            {data.articles.map((article) => (
+              <StoryCard key={article.slug} article={article} kind={article.kind} />
+            ))}
+          </div>
+        )}
       </div>
     </article>
   );
@@ -280,7 +395,8 @@ export function Contact() {
         <aside className="aside-card">
           <h2>University of Gujrat</h2>
           <p>Department of Political Science & International Relations<br />Hafiz Hayat Campus<br />Gujrat, Pakistan</p>
-          <p><a className="text-link" href="mailto:adil.zaman@uog.edu.pk">adil.zaman@uog.edu.pk</a></p>
+          <p><a className="text-link" href={`mailto:${PROFILE.email}`}>{PROFILE.email}</a></p>
+          <p><a className="text-link" href={`tel:${PROFILE.telephone}`}>{PROFILE.telephone}</a>{PROFILE.telephoneExtension ? ` ext. ${PROFILE.telephoneExtension}` : ""}</p>
         </aside>
       </div>
     </article>

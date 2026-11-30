@@ -58,7 +58,7 @@ function upsertLink(rel, href) {
   node.setAttribute("href", href);
 }
 
-export function applyHead({ title, description, path, robots, image, imageAlt, lang, languages, jsonLd, ogType }) {
+export function applyHead({ title, description, path, robots, image, imageAlt, lang, languages, jsonLd, ogType, keywords }) {
   if (!title) return;
   const branded = documentTitle(title);
   const summary = clip(description || "");
@@ -69,6 +69,8 @@ export function applyHead({ title, description, path, robots, image, imageAlt, l
   document.documentElement.lang = readingCode(lang);
   document.documentElement.dir = dirFor(pageLang);
   upsertMeta("name", "description", summary);
+  if (keywords) upsertMeta("name", "keywords", keywords);
+  else document.head.querySelector('meta[name="keywords"]')?.remove();
   upsertMeta("name", "author", PROFILE.name);
   upsertMeta("name", "robots", robots || robotsFor(path || "/"));
   upsertLink("canonical", url);

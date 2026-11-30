@@ -1,6 +1,7 @@
 export const nav = [
   ["/", "Home"],
   ["/about", "About"],
+  ["/contributors", "Contributors"],
   ["/opinion-blogs", "Opinion & Blogs"],
   ["/expertise", "Expertise"],
   ["/publications", "Publications"],

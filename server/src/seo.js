@@ -1,8 +1,9 @@
-import { Article, Project, Publication } from "./models.js";
-import { presentArticle, presentPublication } from "./present.js";
+import { Article, Contributor, Project, Publication } from "./models.js";
+import { presentArticle, presentContributor, presentPublication } from "./present.js";
 import { ISSUED as LEGAL_ISSUED, PROPRIETOR as LEGAL_PROPRIETOR, instruments as legalInstruments } from "../../client/src/legalDocuments.js";
 import { areas, expertise, homeServices, interests, nav, services } from "../../client/src/content.js";
 import {
+  ACADEMIC_PROFILES,
   ORIGIN,
   PAGES,
   PROFILE,
@@ -20,10 +21,9 @@ import {
 } from "../../shared/seo.js";
 
 const ABOUT = [
-  "Dr. Adil Zaman is a political scientist, researcher and academic specialising in elections, political behaviour, democratic institutions and South Asian politics.",
-  "He serves as a faculty member in the Department of Political Science and International Relations at the University of Gujrat, Pakistan, where he has been associated with teaching, research and academic supervision since 2014.",
-  "His academic work combines political analysis with empirical research, including survey research, electoral data analysis and comparative approaches.",
-  "A major strand of his research examines electoral integrity, electoral campaigns, voting behaviour, political participation and democratic institutions in Pakistan and South Asia.",
+  "Dr. Adil Zaman is a political scientist at the University of Gujrat, working on elections, political behaviour, democratic institutions and South Asian politics.",
+  "He teaches in the Department of Political Science and International Relations and supervises research on electoral integrity, campaigns, voting behaviour and political participation.",
+  "This site gathers his publications, research reviews, opinion writing and academic profiles in one place.",
 ];
 
 export function escapeHtml(value) {
@@ -50,6 +50,7 @@ export function headBlock(meta) {
   const tags = [
     `<title>${escapeHtml(title)}</title>`,
     `<meta name="description" content="${escapeHtml(description)}" />`,
+    ...(meta.keywords ? [`<meta name="keywords" content="${escapeHtml(meta.keywords)}" />`] : []),
     `<meta name="author" content="${escapeHtml(PROFILE.name)}" />`,
     `<meta name="robots" content="${escapeHtml(robots)}" />`,
     `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
@@ -245,24 +246,13 @@ export async function resolveDocument(urlPath) {
   const opinion = path.match(/^\/opinion-blogs\/([^/]+)$/);
   if (opinion) return articleDocument(opinion[1], "opinion");
 
-<<<<<<< HEAD
-  if (path === "/terms") return notFound(path);
-=======
-if (path === "/privacy" || path === "/disclaimer" || path === "/accessibility") {
-      return legalDocument(path.slice(1));
-}
-    if (path === "/terms") {
-    const document = legalDocument("disclaimer");
-    document.meta = {
-      ...document.meta,
-      title: "Terms",
-      path: "/terms",
-      canonicalPath: "/disclaimer",
-    };
-    document.bootstrap = { path: "/terms" };
-    return document;
+  if (path === "/privacy" || path === "/disclaimer" || path === "/accessibility") {
+    return legalDocument(path.slice(1));
   }
->>>>>>> cd2bbb9fb67b21cba5225b539d54e3aecee4d877
+  if (path === "/terms") return notFound(path);
+  if (path === "/contributors") return contributorsDocument();
+  const contributor = path.match(/^\/contributors\/([^/]+)$/);
+  if (contributor) return contributorDocument(contributor[1]);
   if (PAGES[path]) return staticDocument(path);
   return notFound(path);
 }
@@ -310,8 +300,10 @@ async function homeDocument() {
     `<h2>Research and academic services</h2>`,
     ...homeServices.map(([title, href, text]) => `<h3><a href="${escapeHtml(href)}">${escapeHtml(title)}</a></h3><p>${escapeHtml(text)}</p>`),
     `<p>${escapeHtml(`Research interests include ${interests.join(", ")}.`)}</p>`,
-    `<p><a href="/contact">Contact</a> <a href="mailto:${escapeHtml(PROFILE.email)}">${escapeHtml(PROFILE.email)}</a></p>`,
-    `<p><a href="${escapeHtml(PROFILE.profiles[0])}">University of Gujrat faculty profile</a></p>`,
+    `<p><a href="/contact">Contact</a> <a href="mailto:${escapeHtml(PROFILE.email)}">${escapeHtml(PROFILE.email)}</a> <a href="tel:${escapeHtml(PROFILE.telephone)}">${escapeHtml(PROFILE.telephone)}</a></p>`,
+    `<p><a href="/contributors">Contributors</a> <a href="/disclaimer">Terms &amp; Disclaimer</a> <a href="/privacy">Privacy</a></p>`,
+    `<h2>Academic profiles</h2>`,
+    linkList(ACADEMIC_PROFILES.filter((item) => item.href).map((item) => [item.href, item.label])),
   ].join("");
   return ready({
     meta: { ...page, path: "/" },
@@ -450,10 +442,17 @@ async function articleDocument(slug, kind) {
   const relatedDocs = await Article.find({ kind, published: true, slug: { $ne: article.slug } }).sort({ date: -1 }).limit(3);
   const related = relatedDocs.map((item) => presentArticle(item));
   const path = `${base}/${article.slug}`;
-  const description = clip(article.excerpt || article.subtitle || article.title);
+  const description = clip(article.metaDescription || article.excerpt || article.subtitle || article.title);
+  const pageTitle = article.seoTitle || article.title;
+  const keywords = [
+    article.focusKeyphrase,
+    ...(article.secondaryKeywords || []),
+    ...(article.tags || []),
+  ].filter(Boolean).join(", ");
   const meta = {
-    title: article.title,
+    title: pageTitle,
     description,
+    keywords,
     path,
     robots: "index, follow",
     image: article.image,
@@ -462,7 +461,7 @@ async function articleDocument(slug, kind) {
     languages: contentLanguages(article.lang, article.alt?.lang),
     ogType: "article",
     jsonLd: pageGraph({
-      title: article.title,
+      title: pageTitle,
       description,
       path,
       lang: article.lang === "ur" ? "ur" : "en",
@@ -497,7 +496,10 @@ function staticDocument(path) {
   const meta = { ...page, path };
   let main = `<h1>${escapeHtml(page.title)}</h1>${paragraphs([page.description])}`;
   if (path === "/about") {
-    main = `<h1>About Dr. Adil Zaman</h1>${paragraphs(ABOUT)}<p>Research interests: ${escapeHtml(interests.join(", "))}.</p>`;
+    const profiles = ACADEMIC_PROFILES.filter((item) => item.href)
+      .map((item) => `<li><a href="${escapeHtml(item.href)}">${escapeHtml(item.label)}</a></li>`)
+      .join("");
+    main = `<h1>About Dr. Adil Zaman</h1>${paragraphs(ABOUT)}<h2>Academic profiles</h2><ul>${profiles}</ul><p>Research interests: ${escapeHtml(interests.join(", "))}.</p><p><a href="mailto:${escapeHtml(PROFILE.email)}">${escapeHtml(PROFILE.email)}</a> · <a href="tel:${escapeHtml(PROFILE.telephone)}">${escapeHtml(PROFILE.telephone)}</a></p>`;
   } else if (path === "/expertise") {
     main = `<h1>Research Expertise</h1>${expertise
       .map(([title, text]) => `<h2>${escapeHtml(title)}</h2><p>${escapeHtml(text)}</p>`)
@@ -574,6 +576,85 @@ function urlset(entries) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"${xmlns}>${body}</urlset>\n`;
 }
 
+async function contributorsDocument() {
+  const page = PAGES["/contributors"];
+  const items = await Contributor.find({ published: true }).sort({ sortOrder: 1, name: 1 }).limit(100);
+  const list = items.map(presentContributor);
+  const meta = {
+    ...page,
+    path: "/contributors",
+    jsonLd: pageGraph({
+      title: page.title,
+      description: page.description,
+      path: "/contributors",
+      extra: [
+        itemListNode(list, (item) => `/contributors/${item.slug}`),
+        breadcrumbNode([
+          { name: "Home", path: "/" },
+          { name: "Contributors", path: "/contributors" },
+        ]),
+      ],
+    }),
+  };
+  const body = list.length
+    ? `<ul>${list.map((item) => `<li><a href="/contributors/${escapeHtml(item.slug)}">${escapeHtml(item.name)}</a> — ${escapeHtml(item.role)}</li>`).join("")}</ul>`
+    : "<p>Contributor profiles will appear here as writers share their work.</p>";
+  return ready({
+    meta,
+    bootstrap: { path: "/contributors", items: list },
+    noscript: shell(`<h1>Contributors</h1>${paragraphs([page.description])}${body}`),
+  });
+}
+
+async function contributorDocument(slug) {
+  const item = await Contributor.findOne({ slug, published: true });
+  if (!item) return notFound(`/contributors/${slug}`);
+  const contributor = presentContributor(item);
+  const articles = await Article.find({
+    published: true,
+    $or: [{ contributorSlug: slug }, { author: item.name }],
+  })
+    .sort({ date: -1 })
+    .limit(24);
+  const list = articles.map((doc) => presentArticle(doc));
+  const path = `/contributors/${contributor.slug}`;
+  const description = clip(contributor.bio || `${contributor.name} contributes writing on zamanadil.com.`);
+  const meta = {
+    title: contributor.name,
+    description,
+    path,
+    image: contributor.image,
+    imageAlt: contributor.name,
+    jsonLd: pageGraph({
+      title: contributor.name,
+      description,
+      path,
+      image: contributor.image,
+      extra: [
+        {
+          "@type": "Person",
+          "@id": `${ORIGIN}${path}#person`,
+          name: contributor.name,
+          description,
+          ...(contributor.image ? { image: `${ORIGIN}${contributor.image}` } : {}),
+          ...(contributor.website ? { url: contributor.website } : { url: `${ORIGIN}${path}` }),
+          jobTitle: contributor.role,
+        },
+        breadcrumbNode([
+          { name: "Home", path: "/" },
+          { name: "Contributors", path: "/contributors" },
+          { name: contributor.name, path },
+        ]),
+      ],
+    }),
+  };
+  return ready({
+    meta,
+    bootstrap: { path, contributor, articles: list },
+    noscript: shell(`<h1>${escapeHtml(contributor.name)}</h1><p>${escapeHtml(contributor.role)}</p>${paragraphs([contributor.bio].filter(Boolean))}`),
+  });
+}
+
 export function sitemapIndexXml() {
   const maps = [SITEMAP_PAGES, SITEMAP_PUBLICATIONS, SITEMAP_WRITING];
   const revised = new Date().toISOString().slice(0, 10);
@@ -633,6 +714,7 @@ export function robotsTxt() {
 export function llmsTxt() {
   const pages = [
     ["About", "/about"],
+    ["Contributors", "/contributors"],
     ["Opinion and Blogs", "/opinion-blogs"],
     ["Research Expertise", "/expertise"],
     ["Publications", "/publications"],
@@ -644,6 +726,9 @@ export function llmsTxt() {
     ["Academic Disclaimer", "/disclaimer"],
     ["Accessibility", "/accessibility"],
   ];
+  const profiles = ACADEMIC_PROFILES.filter((item) => item.href)
+    .map((item) => `- [${item.label}](${item.href})`)
+    .join("\n");
   return [
     "# Dr. Adil Zaman",
     "",
@@ -654,6 +739,10 @@ export function llmsTxt() {
     "## Pages",
     "",
     ...pages.map(([name, path]) => `- [${name}](${ORIGIN}${path}): ${PAGES[path].description}`),
+    "",
+    "## Academic profiles",
+    "",
+    profiles,
     "",
     "## Documents",
     "",

@@ -1,9 +1,9 @@
 import { Router } from "express";
 import { enquiries } from "../../../client/src/content.js";
-import { Article, Comment, Publication, Message, Pageview, Project } from "../models.js";
+import { Article, Comment, Contributor, Publication, Message, Pageview, Project } from "../models.js";
 import { canonicalLink } from "../seed.js";
 import { toBibtex } from "../bibtex.js";
-import { presentAlt, presentArticle, presentPublication } from "../present.js";
+import { presentAlt, presentArticle, presentContributor, presentPublication } from "../present.js";
 import { limitStatus, recordLimit } from "../limit.js";
 import { clientAddress, hashAddress } from "../security.js";
 import { dayKey, incrementPageview, normalizeTrackPath } from "../pageviews.js";
@@ -31,6 +31,13 @@ function presentComment(doc) {
     name: item.name,
     body: item.body,
     createdAt: item.createdAt,
+    ...(item.reply
+      ? {
+          reply: item.reply,
+          repliedAt: item.repliedAt || null,
+          repliedBy: item.repliedBy || "Dr. Adil Zaman",
+        }
+      : {}),
   };
 }
 
@@ -77,6 +84,36 @@ router.get("/projects", async (_req, res, next) => {
   try {
     const items = await Project.find({ published: true }).sort({ sortOrder: 1, updatedAt: -1 }).limit(LIST_LIMIT);
     res.json({ items: items.map(presentProject) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/contributors", async (_req, res, next) => {
+  try {
+    const items = await Contributor.find({ published: true }).sort({ sortOrder: 1, name: 1 }).limit(LIST_LIMIT);
+    res.json({ items: items.map((item) => presentContributor(item)) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/contributors/:slug", async (req, res, next) => {
+  try {
+    const slug = typeof req.params.slug === "string" ? req.params.slug : "";
+    if (!isSlug(slug)) return res.status(404).json({ error: "That contributor could not be found." });
+    const item = await Contributor.findOne({ slug, published: true });
+    if (!item) return res.status(404).json({ error: "That contributor could not be found." });
+    const articles = await Article.find({
+      published: true,
+      $or: [{ contributorSlug: slug }, { author: item.name }],
+    })
+      .sort({ date: -1 })
+      .limit(24);
+    res.json({
+      contributor: presentContributor(item),
+      articles: articles.map((article) => presentArticle(article)),
+    });
   } catch (error) {
     next(error);
   }

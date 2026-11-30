@@ -140,8 +140,10 @@ export function ArticlePage({ kind }) {
   const edition = article ? selectEdition(article, reading.lang) : null;
 
   usePage(
-    edition ? edition.title : missing ? t.notFoundPage : null,
-    edition ? edition.excerpt || edition.subtitle || article.excerpt : missing ? t.notFoundPage : null,
+    edition ? (article.seoTitle || edition.title) : missing ? t.notFoundPage : null,
+    edition
+      ? (article.metaDescription || edition.excerpt || edition.subtitle || article.excerpt)
+      : missing ? t.notFoundPage : null,
     edition
       ? {
           ogType: "article",
@@ -149,6 +151,11 @@ export function ArticlePage({ kind }) {
           imageAlt: article.imageAlt || edition.title,
           lang: edition.lang,
           languages: contentLanguages(article.lang, article.alt?.lang),
+          keywords: [
+            article.focusKeyphrase,
+            ...(article.secondaryKeywords || []),
+            ...(article.tags || []),
+          ].filter(Boolean).join(", "),
           jsonLd: [
             articleNode({ ...article, title: edition.title, excerpt: edition.excerpt || article.excerpt, lang: edition.lang }, `${base}/${article.slug}`),
             breadcrumbNode([
@@ -230,10 +237,22 @@ export function ArticlePage({ kind }) {
           <p className="kicker"><LiveText text={category} source={textLang(category)} /></p>
           <LiveText as="h1" className="essay-title" text={edition.title} source={edition.lang} />
           <p className="essay-byline">
-            <strong lang="en">{article.author}</strong>
-            <span lang={reading.lang !== "en" ? reading.lang : undefined}>{formatDate(article.date, reading.lang)}</span>
-            <span lang={reading.lang !== "en" ? reading.lang : undefined}>{t.minRead(minutes)}</span>
+            {safeHref(article.authorImage) && (
+              <img className="author-avatar" src={safeHref(article.authorImage)} alt="" width="48" height="48" decoding="async" />
+            )}
+            <span className="essay-byline-copy">
+              {article.contributorSlug && safeHref(`/contributors/${article.contributorSlug}`)
+                ? <strong lang="en"><Link to={safeHref(`/contributors/${article.contributorSlug}`)}>{article.author}</Link></strong>
+                : <strong lang="en">{article.author}</strong>}
+              <span lang={reading.lang !== "en" ? reading.lang : undefined}>{formatDate(article.date, reading.lang)}</span>
+              <span lang={reading.lang !== "en" ? reading.lang : undefined}>{t.minRead(minutes)}</span>
+            </span>
           </p>
+          {!!(article.tags || []).length && (
+            <ul className="chips essay-tags" aria-label="Tags">
+              {article.tags.map((tag) => <li key={tag}>{tag}</li>)}
+            </ul>
+          )}
           </div>
         </div>
       </header>

@@ -87,6 +87,23 @@ function optionalMedia(value) {
   return { value: href };
 }
 
+function keywordList(value, maxItems, label) {
+  let raw = value;
+  if (typeof raw === "string") {
+    raw = raw.split(/[,;\n]+/);
+  }
+  if (raw == null || raw === "") return { value: [] };
+  if (!Array.isArray(raw) || raw.length > maxItems) return fail(`${label} list is not valid.`);
+  const items = [];
+  for (const entry of raw) {
+    if (entry == null || entry === "") continue;
+    const parsed = text(entry, 60, { required: true, label });
+    if (parsed.error) return parsed;
+    if (!items.includes(parsed.value)) items.push(parsed.value);
+  }
+  return { value: items };
+}
+
 function paragraphList(value, maxItems, label) {
   if (value == null) return { value: [] };
   if (!Array.isArray(value) || value.length > maxItems) return fail(`${label} is not valid.`);
@@ -289,6 +306,10 @@ export function articleFrom(body, { partial = false } = {}) {
     ["imageAlt", "The image description", 300],
     ["author", "The author", 120],
     ["citation", "The citation", 1000],
+    ["seoTitle", "The SEO title", 70],
+    ["metaDescription", "The meta description", 320],
+    ["focusKeyphrase", "The focus keyphrase", 120],
+    ["contributorSlug", "The contributor", 120],
   ]) {
     if (!partial || present(key)) {
       const error = assign(value, key, text(body[key], max, { label }));
@@ -304,9 +325,27 @@ export function articleFrom(body, { partial = false } = {}) {
     const error = assign(value, "image", optionalMedia(body.image));
     if (error) return fail(error);
   }
+  if (!partial || present("authorImage")) {
+    const error = assign(value, "authorImage", optionalMedia(body.authorImage));
+    if (error) return fail(error);
+  }
   if (!partial || present("doi")) {
     const error = assign(value, "doi", optionalDoi(body.doi));
     if (error) return fail(error);
+  }
+  if (!partial || present("tags")) {
+    const tags = keywordList(body.tags, 12, "A tag");
+    if (tags.error) return tags;
+    value.tags = tags.value;
+  }
+  if (!partial || present("secondaryKeywords")) {
+    const keywords = keywordList(body.secondaryKeywords, 12, "A secondary keyword");
+    if (keywords.error) return keywords;
+    value.secondaryKeywords = keywords.value;
+  }
+  if (present("contributorSlug") && value.contributorSlug) {
+    value.contributorSlug = slugify(value.contributorSlug);
+    if (!value.contributorSlug) return fail("The contributor needs a valid slug.");
   }
   if (!partial || present("paragraphs")) {
     const paragraphs = paragraphList(body.paragraphs, 80, "A paragraph");
@@ -368,6 +407,75 @@ export function projectFrom(body, { partial = false } = {}) {
   }
   if (!Object.keys(value).length) return fail("There is nothing to update.");
   return { value };
+}
+
+export function contributorFrom(body, { partial = false } = {}) {
+  const invalid = guardBody(body);
+  if (invalid) return invalid;
+  const value = {};
+  const present = (key) => Object.prototype.hasOwnProperty.call(body, key);
+
+  if (!partial || present("name")) {
+    const error = assign(value, "name", text(body.name, 120, { required: true, label: "The name" }));
+    if (error) return fail(error);
+  }
+  for (const [key, label, max] of [
+    ["role", "The role", 120],
+    ["bio", "The biography", 2000],
+    ["email", "The email", 180],
+    ["affiliation", "The affiliation", 200],
+  ]) {
+    if (!partial || present(key)) {
+      const error = assign(value, key, text(body[key], max, { label }));
+      if (error) return fail(error);
+    }
+  }
+  if (present("email") && value.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email)) {
+    return fail("Enter a valid email address, or leave it blank.");
+  }
+  if (!partial || present("image")) {
+    const error = assign(value, "image", optionalMedia(body.image));
+    if (error) return fail(error);
+  }
+  if (!partial || present("website")) {
+    const error = assign(value, "website", optionalUrl(body.website, "The website"));
+    if (error) return fail(error);
+  }
+  if (!partial || present("sortOrder")) {
+    const raw = body.sortOrder == null || body.sortOrder === "" ? 0 : body.sortOrder;
+    const number = typeof raw === "number" ? raw : typeof raw === "string" && /^-?\d+$/.test(raw.trim()) ? Number(raw) : NaN;
+    if (!Number.isInteger(number) || number < 0 || number > 100000) return fail("Sort order must be a whole number.");
+    value.sortOrder = number;
+  }
+  if (!partial || present("published")) {
+    const error = assign(value, "published", body.published == null ? { value: true } : bool(body.published, "Published"));
+    if (error) return fail(error);
+  } else if (!partial) {
+    value.published = true;
+  }
+  if (!partial || present("role")) {
+    if (!value.role) value.role = "Contributor";
+  }
+  if (present("slug") && body.slug != null && String(body.slug).trim()) {
+    if (typeof body.slug !== "string") return fail("The URL slug must be text.");
+    const slug = slugify(body.slug);
+    if (!slug) return fail("The URL slug needs letters or numbers.");
+    value.slug = slug;
+  } else if (!partial || present("name")) {
+    const slug = slugify(value.name || "");
+    if (!slug) return fail("The name needs letters or numbers so a URL can be created.");
+    value.slug = slug;
+  }
+  if (!Object.keys(value).length) return fail("There is nothing to update.");
+  return { value };
+}
+
+export function replyFrom(body, { max = 5000, label = "The reply" } = {}) {
+  const invalid = guardBody(body);
+  if (invalid) return invalid;
+  const reply = text(body.reply ?? body.body ?? body.message, max, { required: true, label });
+  if (reply.error) return reply;
+  return { value: reply.value };
 }
 
 export function commentFrom(body) {

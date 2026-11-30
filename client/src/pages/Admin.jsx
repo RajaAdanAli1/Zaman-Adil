@@ -177,6 +177,7 @@ function Shell() {
           <NavLink to="/admin/publications">Publications</NavLink>
           <NavLink to="/admin/projects">Current Projects</NavLink>
           <NavLink to="/admin/articles">Writing</NavLink>
+          <NavLink to="/admin/contributors">Contributors</NavLink>
           <NavLink to="/admin/comments">Comments</NavLink>
           <NavLink to="/admin/messages">
             Messages {unread > 0 && <em className="nav-count">{unread}</em>}
@@ -532,24 +533,41 @@ function PublicationsAdmin() {
 }
 
 const blankArticle = {
-  kind: "review", lang: "en", author: "Dr. Adil Zaman", contentText: "", published: true,
+  kind: "review", lang: "en", author: "Dr. Adil Zaman", authorImage: "", contributorSlug: "",
+  contentText: "", published: true,
   title: "", date: "", category: "", subtitle: "", image: "", imageAlt: "", citation: "", doi: "", slug: "",
+  seoTitle: "", metaDescription: "", focusKeyphrase: "", secondaryKeywordsText: "", tagsText: "",
 };
+
+function listText(value) {
+  return Array.isArray(value) ? value.join(", ") : String(value || "");
+}
+
+function listFrom(text) {
+  return String(text || "")
+    .split(/[,;\n]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
 
 function ArticlesAdmin() {
   const [items, setItems] = useState([]);
+  const [contributors, setContributors] = useState([]);
   const [draft, setDraft] = useState(null);
   const [error, setError] = useState("");
   const [kind, setKind] = useState("");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const { formRef, noticeRef, markOpened } = useFormAnchor(error);
-  function load() { api("/api/admin/articles").then(setItems); }
+  function load() {
+    api("/api/admin/articles").then(setItems);
+    api("/api/admin/contributors").then(setContributors).catch(() => setContributors([]));
+  }
   useEffect(load, []);
 
   const visible = useMemo(() => items.filter((item) => {
     if (kind && item.kind !== kind) return false;
-    return `${item.title} ${item.alt?.title || ""} ${item.category}`.toLowerCase().includes(query.trim().toLowerCase());
+    return `${item.title} ${item.alt?.title || ""} ${item.category} ${listText(item.tags)}`.toLowerCase().includes(query.trim().toLowerCase());
   }), [items, kind, query]);
 
   function field(name) {
@@ -559,12 +577,31 @@ function ArticlesAdmin() {
     };
   }
 
+  function applyContributor(event) {
+    const slug = event.target.value;
+    const person = contributors.find((item) => item.slug === slug);
+    setDraft((current) => ({
+      ...current,
+      contributorSlug: slug,
+      author: person?.name || current.author,
+      authorImage: person?.image || current.authorImage,
+    }));
+  }
+
   async function save(event) {
     event.preventDefault();
     if (busy) return;
     setError("");
     setBusy(true);
-    const body = withEdition({ ...draft, ...contentTo(draft.contentText), published: draft.published !== false }, { article: true });
+    const body = withEdition({
+      ...draft,
+      ...contentTo(draft.contentText),
+      published: draft.published !== false,
+      tags: listFrom(draft.tagsText),
+      secondaryKeywords: listFrom(draft.secondaryKeywordsText),
+    }, { article: true });
+    delete body.tagsText;
+    delete body.secondaryKeywordsText;
     try {
       if (draft._id) await api(`/api/admin/articles/${draft._id}`, { method: "PUT", body });
       else await api("/api/admin/articles", { method: "POST", body });
@@ -626,12 +663,25 @@ function ArticlesAdmin() {
                 <option value="ur">Urdu</option>
               </select>
             </label>
+            <label className="field">Contributor
+              <select value={draft.contributorSlug || ""} onChange={applyContributor}>
+                <option value="">Dr. Adil Zaman / custom author</option>
+                {contributors.map((item) => <option key={item._id} value={item.slug}>{item.name}</option>)}
+              </select>
+            </label>
             <label className="field">Author<input value={draft.author || ""} onChange={field("author")} /></label>
+            <label className="field">Author picture path<input value={draft.authorImage || ""} onChange={field("authorImage")} placeholder="/media/author.jpg" /></label>
             <label className="field">URL slug<input value={draft.slug || ""} onChange={field("slug")} placeholder="Generated from the title if empty" /></label>
             <label className="field full">Image path<input value={draft.image || ""} onChange={field("image")} placeholder="/media/example.jpg" /></label>
             <label className="field full">Image description<input value={draft.imageAlt || ""} onChange={field("imageAlt")} /></label>
             <label className="field full">Citation<input value={draft.citation || ""} onChange={field("citation")} /></label>
             <label className="field">DOI<input value={draft.doi || ""} onChange={field("doi")} /></label>
+            <p className="field full note">Search / SEO fields for this piece. Tags and secondary keywords are comma-separated.</p>
+            <label className="field full">SEO title<input value={draft.seoTitle || ""} onChange={field("seoTitle")} maxLength={70} placeholder="Optional browser and search title" /></label>
+            <label className="field full">Meta description<textarea value={draft.metaDescription || ""} onChange={field("metaDescription")} rows={3} maxLength={320} placeholder="Optional search snippet" /></label>
+            <label className="field">Focus keyphrase<input value={draft.focusKeyphrase || ""} onChange={field("focusKeyphrase")} /></label>
+            <label className="field">Secondary keywords<input value={draft.secondaryKeywordsText || ""} onChange={field("secondaryKeywordsText")} placeholder="keyword one, keyword two" /></label>
+            <label className="field full">Tags<input value={draft.tagsText || ""} onChange={field("tagsText")} placeholder="elections, Pakistan, voting" /></label>
             <label className="field full">Text
               <textarea value={draft.contentText || ""} onChange={field("contentText")} lang={draft.lang === "ur" ? "ur" : "en"} dir={draft.lang === "ur" ? "rtl" : "ltr"} className={draft.lang === "ur" ? "urdu-field" : undefined} placeholder="Paragraphs separated by a blank line. Start a line with ## to add a heading." />
             </label>
@@ -666,7 +716,16 @@ function ArticlesAdmin() {
                   {safeHref(item.kind === "review" ? `/research-reviews/${item.slug}` : `/opinion-blogs/${item.slug}`) && (
                     <Link to={safeHref(item.kind === "review" ? `/research-reviews/${item.slug}` : `/opinion-blogs/${item.slug}`)}>View</Link>
                   )}
-                  <button className="text-link" type="button" onClick={() => { setDraft({ ...item, ...editionDraft(item), contentText: contentFrom(item) }); markOpened(); }}>Edit</button>
+                  <button className="text-link" type="button" onClick={() => {
+                    setDraft({
+                      ...item,
+                      ...editionDraft(item),
+                      contentText: contentFrom(item),
+                      tagsText: listText(item.tags),
+                      secondaryKeywordsText: listText(item.secondaryKeywords),
+                    });
+                    markOpened();
+                  }}>Edit</button>
                   <button className="danger" type="button" onClick={() => remove(item._id)}>Delete</button>
                 </td>
               </tr>
@@ -774,15 +833,144 @@ function ProjectsAdmin() {
   );
 }
 
+const blankContributor = {
+  name: "", role: "Contributor", bio: "", image: "", email: "", affiliation: "", website: "", slug: "", sortOrder: 0, published: true,
+};
+
+function ContributorsAdmin() {
+  const [items, setItems] = useState([]);
+  const [draft, setDraft] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const { formRef, noticeRef, markOpened } = useFormAnchor(error);
+
+  function load() { api("/api/admin/contributors").then(setItems); }
+  useEffect(load, []);
+
+  function field(name) {
+    return (event) => {
+      const value = event.target.type === "checkbox" ? event.target.checked : event.target.value;
+      setDraft((current) => ({ ...current, [name]: value }));
+    };
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    if (busy) return;
+    setError("");
+    setBusy(true);
+    const body = clean({
+      ...draft,
+      sortOrder: Number(draft.sortOrder) || 0,
+    });
+    try {
+      if (draft._id) await api(`/api/admin/contributors/${draft._id}`, { method: "PUT", body });
+      else await api("/api/admin/contributors", { method: "POST", body });
+      setDraft(null);
+      load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(id) {
+    if (!window.confirm("Delete this contributor profile?")) return;
+    await api(`/api/admin/contributors/${id}`, { method: "DELETE" });
+    if (draft?._id === id) setDraft(null);
+    load();
+  }
+
+  return (
+    <>
+      <header className="desk-head split">
+        <div>
+          <p className="kicker">Writing</p>
+          <h1>Contributors</h1>
+          <p>Profiles shown on the public Contributors page and available when publishing articles.</p>
+        </div>
+        <button className="btn solid" type="button" onClick={() => { setDraft({ ...blankContributor }); markOpened(); }}>New contributor</button>
+      </header>
+      {draft && (
+        <form className="admin-form desk-panel" ref={formRef} onSubmit={save}>
+          {error && <p className="notice error" role="alert" tabIndex={-1} ref={noticeRef}>{error}</p>}
+          <div className="fields">
+            <label className="field">Name<input required value={draft.name || ""} onChange={field("name")} maxLength={120} /></label>
+            <label className="field">Role<input value={draft.role || ""} onChange={field("role")} maxLength={120} /></label>
+            <label className="field">Affiliation<input value={draft.affiliation || ""} onChange={field("affiliation")} maxLength={200} /></label>
+            <label className="field">Email<input type="email" value={draft.email || ""} onChange={field("email")} maxLength={180} /></label>
+            <label className="field">URL slug<input value={draft.slug || ""} onChange={field("slug")} placeholder="Generated from the name if empty" /></label>
+            <label className="field">Sort order<input type="number" min={0} value={draft.sortOrder ?? 0} onChange={field("sortOrder")} /></label>
+            <label className="field full">Picture path<input value={draft.image || ""} onChange={field("image")} placeholder="/media/contributor.jpg" /></label>
+            <label className="field full">Website<input value={draft.website || ""} onChange={field("website")} placeholder="https://" /></label>
+            <label className="field full">Biography<textarea value={draft.bio || ""} onChange={field("bio")} rows={5} maxLength={2000} /></label>
+            <label className="check"><input type="checkbox" checked={draft.published !== false} onChange={field("published")} /> Published</label>
+          </div>
+          <div className="actions">
+            <button className="btn solid" type="submit" disabled={busy}>{busy ? "Saving…" : "Save contributor"}</button>
+            <button className="btn line" type="button" onClick={() => setDraft(null)}>Cancel</button>
+          </div>
+        </form>
+      )}
+      <div className="table-wrap desk-panel">
+        <table>
+          <thead><tr><th>Name</th><th>Role</th><th>Affiliation</th><th /></tr></thead>
+          <tbody>
+            {items.map((item) => (
+              <tr key={item._id}>
+                <td data-label="Name">{item.name} {item.published === false && <span className="badge warn">Draft</span>}</td>
+                <td data-label="Role">{item.role}</td>
+                <td data-label="Affiliation">{item.affiliation || "—"}</td>
+                <td className="col-fit actions" data-label="Actions">
+                  {safeHref(`/contributors/${item.slug}`) && <Link to={safeHref(`/contributors/${item.slug}`)}>View</Link>}
+                  <button type="button" onClick={() => { setDraft({ ...item }); markOpened(); }}>Edit</button>
+                  <button type="button" onClick={() => remove(item._id)}>Delete</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {items.length === 0 && <p className="note">No contributor profiles yet.</p>}
+      </div>
+    </>
+  );
+}
+
 function CommentsAdmin() {
   const [items, setItems] = useState([]);
+  const [replyFor, setReplyFor] = useState(null);
+  const [replyText, setReplyText] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   function load() { api("/api/admin/comments").then(setItems); }
   useEffect(load, []);
 
   async function remove(id) {
     if (!window.confirm("Delete this comment?")) return;
     await api(`/api/admin/comments/${id}`, { method: "DELETE" });
+    if (replyFor === id) {
+      setReplyFor(null);
+      setReplyText("");
+    }
     load();
+  }
+
+  async function sendReply(event) {
+    event.preventDefault();
+    if (!replyFor || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/admin/comments/${replyFor}/reply`, { method: "POST", body: { reply: replyText } });
+      setReplyFor(null);
+      setReplyText("");
+      load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -790,8 +978,9 @@ function CommentsAdmin() {
       <header className="desk-head">
         <p className="kicker">Writing</p>
         <h1>Comments</h1>
-        <p>Public comments posted on research reviews and opinion pieces. Remove any that should not remain on the site.</p>
+        <p>Reply in the desk to publish a response under the comment. If the reader left an email and SMTP is configured, the reply is also emailed from zamanuog@gmail.com.</p>
       </header>
+      {error && <p className="notice error" role="alert">{error}</p>}
       <div className="table-wrap desk-panel">
         <table>
           <thead><tr><th>Date</th><th>From</th><th>On</th><th>Comment</th><th /></tr></thead>
@@ -811,8 +1000,25 @@ function CommentsAdmin() {
                     {safeHref(href) ? <Link to={safeHref(href)}>{item.articleSlug}</Link> : item.articleSlug}
                     <br /><span className="note">{item.articleKind === "review" ? "Review" : "Opinion"}</span>
                   </td>
-                  <td data-label="Comment">{item.body}</td>
+                  <td data-label="Comment">
+                    <p>{item.body}</p>
+                    {item.reply && (
+                      <p className="comment-reply-preview"><strong>Reply:</strong> {item.reply}</p>
+                    )}
+                    {replyFor === item._id && (
+                      <form className="inline-reply" onSubmit={sendReply}>
+                        <textarea required rows={4} maxLength={2000} value={replyText} onChange={(event) => setReplyText(event.target.value)} placeholder="Write the public reply" />
+                        <div className="actions">
+                          <button className="btn solid" type="submit" disabled={busy}>{busy ? "Saving…" : "Post reply"}</button>
+                          <button className="btn line" type="button" onClick={() => { setReplyFor(null); setReplyText(""); }}>Cancel</button>
+                        </div>
+                      </form>
+                    )}
+                  </td>
                   <td className="col-fit actions" data-label="Actions">
+                    <button type="button" onClick={() => { setReplyFor(item._id); setReplyText(item.reply || ""); setError(""); }}>
+                      {item.reply ? "Edit reply" : "Reply"}
+                    </button>
                     <button type="button" onClick={() => remove(item._id)}>Delete</button>
                   </td>
                 </tr>
@@ -830,6 +1036,10 @@ function Messages() {
   const [items, setItems] = useState([]);
   const [openId, setOpenId] = useState(null);
   const [filter, setFilter] = useState("all");
+  const [replyText, setReplyText] = useState("");
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
   function load() { return api("/api/admin/messages").then(setItems); }
   useEffect(() => { load(); }, []);
   const visible = items.filter((item) => filter === "all" || !item.isRead);
@@ -837,6 +1047,9 @@ function Messages() {
 
   async function read(item) {
     setOpenId(item._id);
+    setError("");
+    setStatus("");
+    setReplyText("");
     if (!item.isRead) {
       await api(`/api/admin/messages/${item._id}/read`, { method: "PATCH" });
       load();
@@ -849,13 +1062,35 @@ function Messages() {
     load();
   }
 
+  async function sendReply(event) {
+    event.preventDefault();
+    if (!open || busy) return;
+    setBusy(true);
+    setError("");
+    setStatus("");
+    try {
+      const updated = await api(`/api/admin/messages/${open._id}/reply`, {
+        method: "POST",
+        body: { reply: replyText },
+      });
+      setItems((current) => current.map((item) => (item._id === updated._id ? updated : item)));
+      setReplyText("");
+      setStatus(`Reply sent from zamanuog@gmail.com to ${open.email}.`);
+      load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <>
       <header className="desk-head split">
         <div>
           <p className="kicker">Enquiries</p>
           <h1>Messages</h1>
-          <p>{items.filter((item) => !item.isRead).length} unread</p>
+          <p>{items.filter((item) => !item.isRead).length} unread · replies send from zamanuog@gmail.com</p>
         </div>
         <div className="desk-tools">
           <button type="button" className={filter === "all" ? "is-on" : ""} onClick={() => setFilter("all")}>All</button>
@@ -882,10 +1117,30 @@ function Messages() {
               <p>{open.name} · <a href={`mailto:${open.email}`}>{open.email}</a></p>
               {(open.organisation || open.country) && <p>{[open.organisation, open.country].filter(Boolean).join(", ")}</p>}
               <p>{open.message}</p>
-              <div className="actions">
-                <a className="btn solid" href={`mailto:${open.email}?subject=${encodeURIComponent(`Re: ${open.subject}`)}`}>Reply by email</a>
-                <button className="btn line" type="button" onClick={() => remove(open._id)}>Delete</button>
-              </div>
+              {(open.replies || []).length > 0 && (
+                <div className="message-replies">
+                  <p className="kicker">Sent replies</p>
+                  {open.replies.map((reply, index) => (
+                    <div className="message-reply" key={`${reply.sentAt}-${index}`}>
+                      <small>{String(reply.sentAt || "").slice(0, 16)} · {reply.from || "zamanuog@gmail.com"}</small>
+                      <p>{reply.body}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {status && <p className="notice">{status}</p>}
+              {error && <p className="notice error" role="alert">{error}</p>}
+              <form className="inline-reply" onSubmit={sendReply}>
+                <label className="field">
+                  Reply from zamanuog@gmail.com
+                  <textarea required rows={6} maxLength={5000} value={replyText} onChange={(event) => setReplyText(event.target.value)} placeholder="Write the reply that will be emailed to the sender" />
+                </label>
+                <div className="actions">
+                  <button className="btn solid" type="submit" disabled={busy}>{busy ? "Sending…" : "Send reply"}</button>
+                  <a className="btn line" href={`mailto:${open.email}?subject=${encodeURIComponent(`Re: ${open.subject}`)}`}>Open mail app</a>
+                  <button className="btn line" type="button" onClick={() => remove(open._id)}>Delete</button>
+                </div>
+              </form>
             </>
           )}
         </article>
@@ -948,6 +1203,7 @@ export default function Admin() {
         <Route path="publications" element={<PublicationsAdmin />} />
         <Route path="projects" element={<ProjectsAdmin />} />
         <Route path="articles" element={<ArticlesAdmin />} />
+        <Route path="contributors" element={<ContributorsAdmin />} />
         <Route path="comments" element={<CommentsAdmin />} />
         <Route path="messages" element={<Messages />} />
         <Route path="password" element={<Password />} />

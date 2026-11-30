@@ -21,6 +21,7 @@ export function usePage(title, description, extra = {}) {
   const image = extra.image || "";
   const imageAlt = extra.imageAlt || "";
   const lang = extra.lang || "en";
+  const keywords = extra.keywords || "";
   const languagesKey = JSON.stringify(extra.languages || []);
   const ogType = extra.ogType || "website";
   const jsonKey = JSON.stringify(extra.jsonLd || null);
@@ -34,11 +35,12 @@ export function usePage(title, description, extra = {}) {
       image,
       imageAlt,
       lang,
+      keywords,
       languages: JSON.parse(languagesKey),
       ogType,
       jsonLd: jsonKey === "null" ? undefined : JSON.parse(jsonKey),
     });
-  }, [title, description, path, robots, image, imageAlt, lang, languagesKey, ogType, jsonKey]);
+  }, [title, description, path, robots, image, imageAlt, lang, keywords, languagesKey, ogType, jsonKey]);
 }
 
 export function Layout({ children }) {
@@ -251,7 +253,7 @@ function SiteChrome({ children }) {
           <div>
             <h2>Explore</h2>
             <ul>
-              {nav.slice(1, 7).map(([href, label]) => {
+              {nav.slice(1, 8).map(([href, label]) => {
                 const text = navLabel(href, label, reading.lang, reading.t);
                 return (
                   <li key={href}><Link to={href} lang={text !== label ? reading.lang : undefined}>{text}</Link></li>
@@ -265,6 +267,7 @@ function SiteChrome({ children }) {
               <li><Link to="/services">Services</Link></li>
               <li><Link to="/contact">Contact</Link></li>
               <li><a href="mailto:adil.zaman@uog.edu.pk">adil.zaman@uog.edu.pk</a></li>
+              <li><a href="tel:+92-53-2260000">+92-53-2260000</a></li>
             </ul>
           </div>
         </div>

@@ -1,10 +1,11 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
-import { Article, Comment, Message, Pageview, Project, Publication, User } from "../models.js";
+import { Article, Comment, Contributor, Message, Pageview, Project, Publication, User } from "../models.js";
 import { clearSession, requireAdmin, revokeSession, setSession, signSession, verifyPassword, COOKIE } from "../auth.js";
 import { clearLimit, limitStatus, recordLimit } from "../limit.js";
 import { clientAddress, hashAddress } from "../security.js";
-import { articleFrom, objectId, projectFrom, publicationFrom } from "../validate.js";
+import { mailFromAddress, sendDeskReply } from "../mail.js";
+import { articleFrom, contributorFrom, objectId, projectFrom, publicationFrom, replyFrom } from "../validate.js";
 
 const router = Router();
 const LOGIN_WINDOW = 10 * 60 * 1000;
@@ -31,6 +32,7 @@ function messageView(doc, { includeBody = false } = {}) {
     subject: item.subject,
     ...(includeBody ? { message: item.message } : {}),
     isRead: Boolean(item.isRead),
+    replies: Array.isArray(item.replies) ? item.replies : [],
     createdAt: item.createdAt,
   };
 }
@@ -282,11 +284,64 @@ router.get("/comments", requireDesk, async (_req, res, next) => {
         name: doc.name,
         email: doc.email || "",
         body: doc.body,
+        reply: doc.reply || "",
+        repliedAt: doc.repliedAt || null,
+        repliedBy: doc.repliedBy || "",
         articleSlug: doc.articleSlug,
         articleKind: doc.articleKind,
         createdAt: doc.createdAt,
       };
     }));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/comments/:id/reply", requireDesk, async (req, res, next) => {
+  try {
+    const id = objectId(req.params.id);
+    if (!id) return res.status(400).json({ error: "That record could not be found." });
+    const parsed = replyFrom(req.body, { max: 2000, label: "The reply" });
+    if (parsed.error) return res.status(400).json({ error: parsed.error });
+    const item = await Comment.findById(id).select("-ipHash");
+    if (!item) return res.status(404).json({ error: "Comment not found." });
+    item.reply = parsed.value;
+    item.repliedAt = new Date();
+    item.repliedBy = "Dr. Adil Zaman";
+    await item.save();
+    if (item.email) {
+      try {
+        await sendDeskReply({
+          to: item.email,
+          subject: `Re: your comment on zamanadil.com`,
+          text: [
+            `Dear ${item.name},`,
+            "",
+            parsed.value,
+            "",
+            "—",
+            "Dr. Adil Zaman",
+            mailFromAddress(),
+            "https://zamanadil.com",
+          ].join("\n"),
+          inReplyToSubject: "your comment on zamanadil.com",
+        });
+      } catch {
+        // Public reply is saved even if email delivery is unavailable.
+      }
+    }
+    res.json({
+      _id: item._id,
+      name: item.name,
+      email: item.email || "",
+      body: item.body,
+      reply: item.reply,
+      repliedAt: item.repliedAt,
+      repliedBy: item.repliedBy,
+      articleSlug: item.articleSlug,
+      articleKind: item.articleKind,
+      createdAt: item.createdAt,
+    });
   } catch (error) {
     next(error);
   }
@@ -298,6 +353,51 @@ router.delete("/comments/:id", requireDesk, async (req, res, next) => {
     if (!id) return res.status(400).json({ error: "That record could not be found." });
     const item = await Comment.findByIdAndDelete(id);
     if (!item) return res.status(404).json({ error: "Comment not found." });
+    res.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/contributors", requireDesk, async (_req, res, next) => {
+  try {
+    res.json(await Contributor.find().sort({ sortOrder: 1, name: 1 }).limit(2000));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/contributors", requireDesk, async (req, res, next) => {
+  try {
+    const parsed = contributorFrom(req.body);
+    if (parsed.error) return res.status(400).json({ error: parsed.error });
+    const item = await Contributor.create(parsed.value);
+    res.status(201).json(item);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put("/contributors/:id", requireDesk, async (req, res, next) => {
+  try {
+    const id = objectId(req.params.id);
+    if (!id) return res.status(400).json({ error: "That record could not be found." });
+    const parsed = contributorFrom(req.body, { partial: true });
+    if (parsed.error) return res.status(400).json({ error: parsed.error });
+    const item = await Contributor.findByIdAndUpdate(id, parsed.value, { new: true, runValidators: true });
+    if (!item) return res.status(404).json({ error: "Contributor not found." });
+    res.json(item);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete("/contributors/:id", requireDesk, async (req, res, next) => {
+  try {
+    const id = objectId(req.params.id);
+    if (!id) return res.status(400).json({ error: "That record could not be found." });
+    const item = await Contributor.findByIdAndDelete(id);
+    if (!item) return res.status(404).json({ error: "Contributor not found." });
     res.json({ ok: true });
   } catch (error) {
     next(error);
@@ -321,6 +421,44 @@ router.patch("/messages/:id/read", requireDesk, async (req, res, next) => {
     if (!item) return res.status(404).json({ error: "Message not found." });
     res.json(messageView(item, { includeBody: true }));
   } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/messages/:id/reply", requireDesk, async (req, res, next) => {
+  try {
+    const id = objectId(req.params.id);
+    if (!id) return res.status(400).json({ error: "That record could not be found." });
+    const parsed = replyFrom(req.body, { max: 5000, label: "The reply" });
+    if (parsed.error) return res.status(400).json({ error: parsed.error });
+    const item = await Message.findById(id).select("-ipHash");
+    if (!item) return res.status(404).json({ error: "Message not found." });
+    const delivery = await sendDeskReply({
+      to: item.email,
+      subject: `Re: ${item.subject}`,
+      text: [
+        `Dear ${item.name},`,
+        "",
+        parsed.value,
+        "",
+        "—",
+        "Dr. Adil Zaman",
+        mailFromAddress(),
+        "https://zamanadil.com",
+      ].join("\n"),
+      inReplyToSubject: item.subject,
+    });
+    item.replies = [
+      ...(item.replies || []),
+      { body: parsed.value, from: delivery.from || mailFromAddress(), sentAt: new Date() },
+    ];
+    item.isRead = true;
+    await item.save();
+    res.json(messageView(item, { includeBody: true }));
+  } catch (error) {
+    if (error?.message && !error.status) {
+      return res.status(400).json({ error: error.message });
+    }
     next(error);
   }
 });

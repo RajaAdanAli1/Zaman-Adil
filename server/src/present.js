@@ -66,6 +66,13 @@ export function presentArticle(doc, full = false) {
     image: safeHref(item.image),
     imageAlt: item.imageAlt || "",
     author: item.author,
+    authorImage: safeHref(item.authorImage),
+    contributorSlug: item.contributorSlug || "",
+    seoTitle: item.seoTitle || "",
+    metaDescription: item.metaDescription || "",
+    focusKeyphrase: item.focusKeyphrase || "",
+    secondaryKeywords: Array.isArray(item.secondaryKeywords) ? item.secondaryKeywords : [],
+    tags: Array.isArray(item.tags) ? item.tags : [],
     lang,
     ...(item.updatedAt ? { updatedAt: new Date(item.updatedAt).toISOString() } : {}),
     excerpt: excerptSource.slice(0, 220).trim(),
@@ -79,5 +86,26 @@ export function presentArticle(doc, full = false) {
     doi: bareDoi(item.doi),
     paragraphs: item.paragraphs || [],
     sections: item.sections || [],
+  };
+}
+
+export function presentContributor(doc, full = false) {
+  const item = doc.toObject ? doc.toObject() : doc;
+  const base = {
+    slug: item.slug,
+    name: item.name,
+    role: item.role || "Contributor",
+    bio: item.bio || "",
+    image: safeHref(item.image),
+    affiliation: item.affiliation || "",
+    website: httpUrl(item.website),
+  };
+  if (!full) return base;
+  return {
+    ...base,
+    email: item.email || "",
+    sortOrder: item.sortOrder || 0,
+    published: item.published !== false,
+    ...(item.updatedAt ? { updatedAt: new Date(item.updatedAt).toISOString() } : {}),
   };
 }
