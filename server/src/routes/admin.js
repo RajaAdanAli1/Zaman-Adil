@@ -1,6 +1,7 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import bcrypt from "bcryptjs";
-import { Article, Comment, Contributor, Message, Pageview, Project, Publication, User } from "../models.js";
+import { Article, Comment, Contributor, Media, Message, Pageview, Project, Publication, User } from "../models.js";
+import { forgetImage, MAX_IMAGE_BYTES, mediaView, storeImage, uploadUrl } from "../media.js";
 import { clearSession, requireAdmin, revokeSession, setSession, signSession, verifyPassword, COOKIE } from "../auth.js";
 import { clearLimit, limitStatus, recordLimit } from "../limit.js";
 import { clientAddress, hashAddress } from "../security.js";
@@ -398,6 +399,69 @@ router.delete("/contributors/:id", requireDesk, async (req, res, next) => {
     if (!id) return res.status(400).json({ error: "That record could not be found." });
     const item = await Contributor.findByIdAndDelete(id);
     if (!item) return res.status(404).json({ error: "Contributor not found." });
+    res.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+const rawImage = express.raw({ type: () => true, limit: MAX_IMAGE_BYTES });
+
+function uploadName(req) {
+  const raw = req.get("x-file-name") || "";
+  try {
+    return decodeURIComponent(raw).replace(/[\u0000-\u001f]/g, "").slice(0, 200);
+  } catch {
+    return "";
+  }
+}
+
+async function mediaUsage(url) {
+  const [articles, contributors] = await Promise.all([
+    Article.find({ $or: [{ image: url }, { authorImage: url }] }).select("title").limit(20).lean(),
+    Contributor.find({ image: url }).select("name").limit(20).lean(),
+  ]);
+  return [...articles.map((item) => item.title), ...contributors.map((item) => item.name)];
+}
+
+router.get("/media", requireDesk, async (_req, res, next) => {
+  try {
+    const items = await Media.find().sort({ createdAt: -1 }).limit(500).lean();
+    res.json(items.map(mediaView));
+  } catch (error) {
+    next(error);
+  }
+});
+
+// The body is the image bytes. Content-Type is ignored: the file is identified by its bytes.
+router.post("/media", requireDesk, (req, res, next) => {
+  rawImage(req, res, (error) => {
+    if (error?.type === "entity.too.large") return res.status(413).json({ error: "Images must be 5 MB or smaller." });
+    return next(error);
+  });
+}, async (req, res, next) => {
+  try {
+    const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const stored = await storeImage(body, { originalName: uploadName(req) });
+    if (stored.error) return res.status(400).json({ error: stored.error });
+    res.status(stored.reused ? 200 : 201).json(mediaView(stored.doc));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete("/media/:id", requireDesk, async (req, res, next) => {
+  try {
+    const id = objectId(req.params.id);
+    if (!id) return res.status(400).json({ error: "That record could not be found." });
+    const item = await Media.findById(id);
+    if (!item) return res.status(404).json({ error: "Image not found." });
+    const usedBy = await mediaUsage(uploadUrl(item.name));
+    if (usedBy.length) {
+      return res.status(409).json({ error: `This image is still used by: ${usedBy.slice(0, 5).join(", ")}${usedBy.length > 5 ? "…" : ""}. Change those first.`, usedBy });
+    }
+    await item.deleteOne();
+    forgetImage(item.name);
     res.json({ ok: true });
   } catch (error) {
     next(error);

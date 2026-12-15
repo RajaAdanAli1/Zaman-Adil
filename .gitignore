@@ -6,3 +6,4 @@ client/node_modules
 server/.env
 server/data
 npm-debug.log*
+legacy-images-backup-*.json

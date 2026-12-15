@@ -81,6 +81,167 @@ function useFormAnchor(error) {
   return { formRef, noticeRef, markOpened: () => setToken((value) => value + 1) };
 }
 
+const IMAGE_TYPES = "image/jpeg,image/png,image/webp,image/gif,image/avif";
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+
+function formatBytes(bytes) {
+  if (!bytes) return "0 KB";
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+async function uploadImage(file) {
+  if (!file) throw new Error("Choose an image file to upload.");
+  if (file.size > MAX_UPLOAD_BYTES) throw new Error(`That file is ${formatBytes(file.size)}. Images must be 5 MB or smaller.`);
+  return api("/api/admin/media", {
+    method: "POST",
+    body: file,
+    headers: { "X-File-Name": encodeURIComponent(file.name || "") },
+  });
+}
+
+function isLegacyImage(value) {
+  return /hostingersite\.com/i.test(String(value || ""));
+}
+
+// A path field with an Upload button and a preview. Uploading fills the path.
+function ImageField({ label, value, onChange, placeholder, full = false }) {
+  const inputRef = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const preview = safeHref(value || "");
+
+  async function pick(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setError("");
+    setBusy(true);
+    try {
+      const saved = await uploadImage(file);
+      onChange(saved.url);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={full ? "field full image-field" : "field image-field"}>
+      <label>{label}
+        <input value={value || ""} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} />
+      </label>
+      <div className="image-field-row">
+        {preview ? <img className="image-field-preview" src={preview} alt="" width="64" height="64" loading="lazy" decoding="async" /> : null}
+        <button className="btn line" type="button" disabled={busy} onClick={() => inputRef.current?.click()}>
+          {busy ? "Uploading…" : "Upload image"}
+        </button>
+        <input ref={inputRef} type="file" accept={IMAGE_TYPES} hidden onChange={pick} />
+        {value ? <button className="text-link" type="button" onClick={() => onChange("")}>Clear</button> : null}
+      </div>
+      {isLegacyImage(value) && <small className="image-field-warn">This image is on the old WordPress host. Upload a copy so it keeps working.</small>}
+      {error && <small className="image-field-error" role="alert">{error}</small>}
+    </div>
+  );
+}
+
+function MediaAdmin() {
+  const [items, setItems] = useState([]);
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const inputRef = useRef(null);
+
+  function load() {
+    api("/api/admin/media").then(setItems).catch((err) => setError(err.message));
+  }
+  useEffect(load, []);
+
+  async function pick(event) {
+    const files = [...(event.target.files || [])];
+    event.target.value = "";
+    if (!files.length) return;
+    setError("");
+    setStatus("");
+    setBusy(true);
+    const failed = [];
+    for (const file of files) {
+      try {
+        await uploadImage(file);
+      } catch (err) {
+        failed.push(`${file.name}: ${err.message}`);
+      }
+    }
+    setBusy(false);
+    if (failed.length) setError(failed.join(" "));
+    else setStatus(files.length === 1 ? "Image uploaded." : `${files.length} images uploaded.`);
+    load();
+  }
+
+  async function copy(url) {
+    const full = `${window.location.origin}${url}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setStatus(`Copied ${url}`);
+    } catch {
+      window.prompt("Copy this image path", full);
+    }
+  }
+
+  async function remove(item) {
+    if (!window.confirm(`Delete ${item.originalName || item.name}? Pages that still use it will show a broken image.`)) return;
+    setError("");
+    setStatus("");
+    try {
+      await api(`/api/admin/media/${item._id}`, { method: "DELETE" });
+      setStatus("Image deleted.");
+      load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  return (
+    <>
+      <header className="desk-head split">
+        <div>
+          <p className="kicker">Library</p>
+          <h1>Images</h1>
+          <p>Upload JPEG, PNG, WebP, GIF or AVIF files up to 5 MB. Images are stored with the site database, so they survive redeploys. Use the path in any image field.</p>
+        </div>
+        <button className="btn solid" type="button" disabled={busy} onClick={() => inputRef.current?.click()}>{busy ? "Uploading…" : "Upload images"}</button>
+        <input ref={inputRef} type="file" accept={IMAGE_TYPES} multiple hidden onChange={pick} />
+      </header>
+      {status && <p className="notice" role="status">{status}</p>}
+      {error && <p className="notice error" role="alert">{error}</p>}
+      <div className="table-wrap desk-panel">
+        <table>
+          <thead><tr><th>Image</th><th>Path</th><th>Size</th><th>Added</th><th /></tr></thead>
+          <tbody>
+            {items.map((item) => (
+              <tr key={item._id}>
+                <td className="col-fit" data-label="Image"><img className="image-field-preview" src={item.url} alt="" width="64" height="64" loading="lazy" decoding="async" /></td>
+                <td data-label="Path">
+                  <code>{item.url}</code>
+                  {(item.originalName || item.source) && <small className="note media-origin">{item.originalName || item.source}</small>}
+                </td>
+                <td className="col-fit" data-label="Size">{formatBytes(item.size)}</td>
+                <td className="col-fit" data-label="Added">{String(item.createdAt || "").slice(0, 10)}</td>
+                <td className="col-fit actions" data-label="Actions">
+                  <button type="button" onClick={() => copy(item.url)}>Copy path</button>
+                  <button type="button" onClick={() => remove(item)}>Delete</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {items.length === 0 && <p className="note">No uploaded images yet.</p>}
+      </div>
+    </>
+  );
+}
+
 function Shell() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -178,6 +339,7 @@ function Shell() {
           <NavLink to="/admin/projects">Current Projects</NavLink>
           <NavLink to="/admin/articles">Writing</NavLink>
           <NavLink to="/admin/contributors">Contributors</NavLink>
+          <NavLink to="/admin/media">Images</NavLink>
           <NavLink to="/admin/comments">Comments</NavLink>
           <NavLink to="/admin/messages">
             Messages {unread > 0 && <em className="nav-count">{unread}</em>}
@@ -570,6 +732,10 @@ function ArticlesAdmin() {
     return `${item.title} ${item.alt?.title || ""} ${item.category} ${listText(item.tags)}`.toLowerCase().includes(query.trim().toLowerCase());
   }), [items, kind, query]);
 
+  function setValue(name) {
+    return (value) => setDraft((current) => ({ ...current, [name]: value }));
+  }
+
   function field(name) {
     return (event) => {
       const value = event.target.type === "checkbox" ? event.target.checked : event.target.value;
@@ -670,9 +836,9 @@ function ArticlesAdmin() {
               </select>
             </label>
             <label className="field">Author<input value={draft.author || ""} onChange={field("author")} /></label>
-            <label className="field">Author picture path<input value={draft.authorImage || ""} onChange={field("authorImage")} placeholder="/media/author.jpg" /></label>
+            <ImageField label="Author picture path" value={draft.authorImage} onChange={setValue("authorImage")} placeholder="/media/author.jpg" />
             <label className="field">URL slug<input value={draft.slug || ""} onChange={field("slug")} placeholder="Generated from the title if empty" /></label>
-            <label className="field full">Image path<input value={draft.image || ""} onChange={field("image")} placeholder="/media/example.jpg" /></label>
+            <ImageField full label="Image path" value={draft.image} onChange={setValue("image")} placeholder="/media/example.jpg" />
             <label className="field full">Image description<input value={draft.imageAlt || ""} onChange={field("imageAlt")} /></label>
             <label className="field full">Citation<input value={draft.citation || ""} onChange={field("citation")} /></label>
             <label className="field">DOI<input value={draft.doi || ""} onChange={field("doi")} /></label>
@@ -847,6 +1013,10 @@ function ContributorsAdmin() {
   function load() { api("/api/admin/contributors").then(setItems); }
   useEffect(load, []);
 
+  function setValue(name) {
+    return (value) => setDraft((current) => ({ ...current, [name]: value }));
+  }
+
   function field(name) {
     return (event) => {
       const value = event.target.type === "checkbox" ? event.target.checked : event.target.value;
@@ -902,7 +1072,7 @@ function ContributorsAdmin() {
             <label className="field">Email<input type="email" value={draft.email || ""} onChange={field("email")} maxLength={180} /></label>
             <label className="field">URL slug<input value={draft.slug || ""} onChange={field("slug")} placeholder="Generated from the name if empty" /></label>
             <label className="field">Sort order<input type="number" min={0} value={draft.sortOrder ?? 0} onChange={field("sortOrder")} /></label>
-            <label className="field full">Picture path<input value={draft.image || ""} onChange={field("image")} placeholder="/media/contributor.jpg" /></label>
+            <ImageField full label="Picture path" value={draft.image} onChange={setValue("image")} placeholder="/media/contributor.jpg" />
             <label className="field full">Website<input value={draft.website || ""} onChange={field("website")} placeholder="https://" /></label>
             <label className="field full">Biography<textarea value={draft.bio || ""} onChange={field("bio")} rows={5} maxLength={2000} /></label>
             <label className="check"><input type="checkbox" checked={draft.published !== false} onChange={field("published")} /> Published</label>
@@ -1204,6 +1374,7 @@ export default function Admin() {
         <Route path="projects" element={<ProjectsAdmin />} />
         <Route path="articles" element={<ArticlesAdmin />} />
         <Route path="contributors" element={<ContributorsAdmin />} />
+        <Route path="media" element={<MediaAdmin />} />
         <Route path="comments" element={<CommentsAdmin />} />
         <Route path="messages" element={<Messages />} />
         <Route path="password" element={<Password />} />

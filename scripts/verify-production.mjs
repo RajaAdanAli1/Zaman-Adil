@@ -298,6 +298,51 @@ async function main() {
     const stale = await fetch(`${base}/api/admin/stats`, { headers: { Cookie: session } });
     check("previous session is revoked", stale.status === 401);
 
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+    const anonymousUpload = await fetch(`${base}/api/admin/media`, {
+      method: "POST",
+      headers: { "Content-Type": "image/png", Origin: base },
+      body: png,
+    });
+    check("image upload requires a session", anonymousUpload.status === 401);
+    const uploaded = await fetch(`${base}/api/admin/media`, {
+      method: "POST",
+      headers: { "Content-Type": "image/png", Origin: base, Cookie: renewed, "X-File-Name": "pixel.png" },
+      body: png,
+    });
+    const uploadedBody = await uploaded.json();
+    check("image upload stores a PNG", uploaded.status === 201 && /^\/uploads\/[a-f0-9]{32}\.png$/.test(uploadedBody.url || ""), JSON.stringify(uploadedBody));
+    const served = uploadedBody.url ? await fetch(`${base}${uploadedBody.url}`) : null;
+    const servedBytes = served ? Buffer.from(await served.arrayBuffer()) : Buffer.alloc(0);
+    check(
+      "uploaded image is served and cached",
+      served?.status === 200 && served.headers.get("content-type") === "image/png" && servedBytes.equals(png) && (served.headers.get("cache-control") || "").includes("immutable"),
+    );
+    const disguised = await fetch(`${base}/api/admin/media`, {
+      method: "POST",
+      headers: { "Content-Type": "image/png", Origin: base, Cookie: renewed },
+      body: "<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"></svg>",
+    });
+    check("non-image upload is rejected", disguised.status === 400);
+    const oversized = await fetch(`${base}/api/admin/media`, {
+      method: "POST",
+      headers: { "Content-Type": "image/png", Origin: base, Cookie: renewed },
+      body: Buffer.concat([png, Buffer.alloc(5 * 1024 * 1024)]),
+    });
+    check("oversized upload is rejected", oversized.status === 413);
+    const crossSiteUpload = await fetch(`${base}/api/admin/media`, {
+      method: "POST",
+      headers: { "Content-Type": "image/png", Origin: "https://evil.example", "Sec-Fetch-Site": "cross-site", Cookie: renewed },
+      body: png,
+    });
+    check("cross-site upload is rejected", crossSiteUpload.status === 403);
+    const missingUpload = await fetch(`${base}/uploads/${"0".repeat(32)}.png`);
+    check("unknown upload returns 404", missingUpload.status === 404);
+    const removed = uploadedBody._id
+      ? await fetch(`${base}/api/admin/media/${uploadedBody._id}`, { method: "DELETE", headers: { Origin: base, Cookie: renewed } })
+      : null;
+    check("unused image can be deleted", removed?.status === 200);
+
     child.send("shutdown");
     const exitCode = await new Promise((resolve) => {
       const timer = setTimeout(() => resolve(null), 8000);

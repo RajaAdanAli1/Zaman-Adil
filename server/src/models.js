@@ -168,3 +168,20 @@ export const Pageview = mongoose.model("Pageview", pageviewSchema);
 export const Comment = mongoose.model("Comment", commentSchema);
 export const Project = mongoose.model("Project", projectSchema);
 export const Contributor = mongoose.model("Contributor", contributorSchema);
+
+// Uploaded images live in MongoDB so they survive Hostinger redeploys, which
+// replace the app folder. Names are content hashes, so a URL never changes meaning.
+const mediaSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, unique: true, maxlength: 64 },
+    contentType: { type: String, required: true, maxlength: 40 },
+    size: { type: Number, required: true },
+    data: { type: Buffer, required: true, select: false },
+    originalName: { type: String, default: "", maxlength: 200 },
+    source: { type: String, default: "", maxlength: 1000 },
+  },
+  { timestamps: true }
+);
+mediaSchema.index({ createdAt: -1 });
+
+export const Media = mongoose.model("Media", mediaSchema);

@@ -10,6 +10,7 @@ import { publicError } from "./redact.js";
 import { ORIGIN } from "../../shared/seo.js";
 import { applyTemplate, documentMarkdown, llmsTxt, pagesSitemapXml, publicationsSitemapXml, resolveDocument, robotsTxt, sitemapIndexXml, writingSitemapXml } from "./seo.js";
 import { handleMcp, mcpServerCard } from "./mcp.js";
+import { loadImage } from "./media.js";
 import { csrfProtection, originAllowed, securityHeaders, trustProxySetting } from "./security.js";
 
 const LEGACY_SLUG_REDIRECTS = {
@@ -149,6 +150,22 @@ export function createApp() {
   app.get("/sitemap-writing.xml", async (_req, res, next) => {
     try {
       sendText(res, "application/xml", await writingSitemapXml());
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Images uploaded from the desk. Names are content hashes, so they can be cached for good.
+  app.get("/uploads/:name", async (req, res, next) => {
+    try {
+      const image = await loadImage(req.params.name);
+      if (!image) return res.status(404).end();
+      res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      res.setHeader("ETag", `"${req.params.name.split(".")[0]}"`);
+      // Let social previews and feed readers embed these images.
+      res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+      if (req.fresh) return res.status(304).end();
+      res.type(image.contentType).send(image.data);
     } catch (error) {
       next(error);
     }

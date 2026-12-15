@@ -18,7 +18,8 @@
     "start": "node server.js",
     "build": "npm run build -w zamanadil-client && node scripts/client-stamp.mjs",
     "audit": "npm audit",
-    "verify": "node scripts/verify-production.mjs"
+    "verify": "node scripts/verify-production.mjs",
+    "migrate:images": "node scripts/migrate-legacy-images.mjs"
   },
   "overrides": {
     "body-parser": "1.20.9",

@@ -1,14 +1,16 @@
 export async function api(path, options = {}) {
   let response;
+  // A File or Blob body is sent as raw bytes (image uploads); anything else as JSON.
+  const binary = typeof Blob !== "undefined" && options.body instanceof Blob;
   try {
     response = await fetch(path, {
       credentials: "include",
+      ...options,
       headers: {
-        ...(options.body ? { "Content-Type": "application/json" } : {}),
+        ...(options.body ? { "Content-Type": binary ? (options.body.type || "application/octet-stream") : "application/json" } : {}),
         ...(options.headers || {}),
       },
-      ...options,
-      body: options.body ? JSON.stringify(options.body) : undefined,
+      body: options.body ? (binary ? options.body : JSON.stringify(options.body)) : undefined,
     });
   } catch {
     const error = new Error("The network request failed. Check your connection and try again.");
