@@ -87,9 +87,12 @@ export function assertProductionBuild() {
 function listen(app, port, host) {
   return new Promise((resolve, reject) => {
     let settled = false;
-    const server = app.listen(port, host, () => {
+    // Express 5 also calls this back with the error when binding fails.
+    const server = app.listen(port, host, (error) => {
+      if (settled) return;
       settled = true;
-      resolve(server);
+      if (error) reject(error);
+      else resolve(server);
     });
     server.on("error", (error) => {
       if (settled) {
