@@ -33,6 +33,21 @@ The local default account is created only outside production, and the first sign
 
 Production will not create this account. Set `ADMIN_USERNAME` and a unique `ADMIN_PASSWORD` of at least 10 characters before the first production start. The first sign-in still requires a new password.
 
+### Images
+
+Image fields in Writing and Contributors have an **Upload image** button, and **Images** in the desk lists every upload. Files up to 5 MB (JPEG, PNG, WebP, GIF, AVIF) are checked by their bytes and stored in MongoDB, then served from `/uploads/<hash>.<ext>` with a one-year cache. They live in the database rather than the app folder because a Hostinger redeploy replaces the app folder. An image that a piece or contributor still uses cannot be deleted.
+
+### Moving images off the old WordPress host
+
+Some older pieces point at `zamanadil-com-533931.hostingersite.com`. `scripts/migrate-legacy-images.mjs` downloads those images into the image store and rewrites `Article.image`, `Article.authorImage` and `Contributor.image`. It reports, and does not change, any other field that mentions the old host.
+
+```sh
+MONGO_URI="mongodb+srv://..." npm run migrate:images            # dry run, changes nothing
+MONGO_URI="mongodb+srv://..." npm run migrate:images -- --apply # store and rewrite
+```
+
+`--apply` writes the old values to `legacy-images-backup-<time>.json` first. Images that fail to download are listed so they can be uploaded by hand. Running it again is safe.
+
 ## Hostinger deployment
 
 Deploy one Node.js Web App from this repository. Hostinger serves the site through its proxy and starts the Express process. Express serves both the API and the built React app. Do not deploy the frontend and the API as two apps.

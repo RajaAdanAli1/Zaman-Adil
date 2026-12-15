@@ -2072,3 +2072,12 @@ td, th { overflow-wrap: break-word; }
   }
   .story-card:hover img, .story-media img { transform: none; }
 }
+
+/* Desk image fields: path input, upload button and preview */
+.image-field > label { display: grid; gap: 0.3rem; min-width: 0; }
+.image-field-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.image-field-row .btn { min-height: 2.5rem; padding-block: 0.4rem; }
+.image-field-preview { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); background: #141b27; }
+.image-field-warn { color: var(--gold-2); font-weight: 600; }
+.image-field-error { color: var(--danger); font-weight: 600; }
+.media-origin { display: block; margin-top: 0.25rem; overflow-wrap: anywhere; }
