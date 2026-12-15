@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { enquiries } from "../../../client/src/content.js";
-import { Article, Comment, Contributor, Publication, Message, Pageview, Project } from "../models.js";
+import { Article, Comment, approvedComment, Contributor, Publication, Message, Pageview, Project } from "../models.js";
 import { canonicalLink } from "../seed.js";
 import { toBibtex } from "../bibtex.js";
 import { presentAlt, presentArticle, presentContributor, presentPublication } from "../present.js";
@@ -126,7 +126,7 @@ router.get("/comments", async (req, res, next) => {
     if (!ARTICLE_KINDS.includes(kind) || !isSlug(slug)) {
       return res.status(400).json({ error: "That article could not be found." });
     }
-    const items = await Comment.find({ articleKind: kind, articleSlug: slug }).sort({ createdAt: -1 }).limit(200);
+    const items = await Comment.find({ articleKind: kind, articleSlug: slug, ...approvedComment }).sort({ createdAt: -1 }).limit(200);
     res.json({ items: items.map(presentComment) });
   } catch (error) {
     next(error);
@@ -152,8 +152,8 @@ router.post("/comments", async (req, res, next) => {
       return res.status(429).json({ error: "Please wait a few minutes before posting another comment." });
     }
     recordLimit(`comment:${ipHash}`, { windowMs: COMMENT_WINDOW });
-    const saved = await Comment.create({ ...parsed.value, ipHash });
-    res.status(201).json({ ok: true, item: presentComment(saved) });
+    await Comment.create({ ...parsed.value, ipHash, approved: false });
+    res.status(201).json({ ok: true, pending: true });
   } catch (error) {
     next(error);
   }

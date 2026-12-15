@@ -359,6 +359,44 @@ async function main() {
     });
     const gone = await (await fetch(`${base}/current-projects`)).text();
     check("desk deletes clear cached pages", removed.ok && !gone.includes(projectTitle));
+    const opinions = await (await fetch(`${base}/api/articles?kind=opinion`)).json();
+    const opinionSlug = opinions.items?.[0]?.slug || "";
+    const commentsUrl = `${base}/api/comments?kind=opinion&slug=${encodeURIComponent(opinionSlug)}`;
+    const posted = await fetch(`${base}/api/comments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: base },
+      body: JSON.stringify({ kind: "opinion", slug: opinionSlug, name: "Verify reader", body: "Verify moderation comment" }),
+    });
+    const postedBody = await posted.json();
+    const hidden = await (await fetch(commentsUrl)).json();
+    check(
+      "new comments wait for review",
+      posted.status === 201 && postedBody.pending === true && !hidden.items.some((item) => item.body === "Verify moderation comment"),
+    );
+    const queue = await (await fetch(`${base}/api/admin/comments`, { headers: { Cookie: renewed } })).json();
+    const queued = queue.find((item) => item.body === "Verify moderation comment");
+    const deskStats = await (await fetch(`${base}/api/admin/stats`, { headers: { Cookie: renewed } })).json();
+    check("desk lists comments awaiting review", queued?.approved === false && deskStats.pendingComments >= 1);
+    const anonymousApprove = await fetch(`${base}/api/admin/comments/${queued?._id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Origin: base },
+      body: JSON.stringify({ approved: true }),
+    });
+    check("approving a comment needs a desk session", anonymousApprove.status === 401);
+    const approved = await fetch(`${base}/api/admin/comments/${queued?._id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Origin: base, Cookie: renewed },
+      body: JSON.stringify({ approved: true }),
+    });
+    const shown = await (await fetch(commentsUrl)).json();
+    check("approved comments are published", approved.status === 200 && shown.items.some((item) => item.body === "Verify moderation comment"));
+    await fetch(`${base}/api/admin/comments/${queued?._id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Origin: base, Cookie: renewed },
+      body: JSON.stringify({ approved: false }),
+    });
+    const unpublished = await (await fetch(commentsUrl)).json();
+    check("unpublished comments are hidden again", !unpublished.items.some((item) => item.body === "Verify moderation comment"));
     const wrongRename = await fetch(`${base}/api/admin/username`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: base, Cookie: renewed },
