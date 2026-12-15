@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useOutletContext } from "react-router-dom";
 import { api } from "../api";
 import { contentFrom, contentTo } from "../articleText";
 import { otherLang } from "../../../shared/reading.js";
@@ -247,6 +247,8 @@ function Shell() {
   const location = useLocation();
   const [unread, setUnread] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [toast, setToast] = useState(null);
+  const toastTimer = useRef(0);
   const menuBtnRef = useRef(null);
   const sideRef = useRef(null);
   useEffect(() => {
@@ -304,6 +306,40 @@ function Shell() {
       document.removeEventListener("keydown", onKey);
     };
   }, [menuOpen]);
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
+  function showToast(next) {
+    window.clearTimeout(toastTimer.current);
+    setToast(next);
+    if (next && !next.error) toastTimer.current = window.setTimeout(() => setToast(null), 12000);
+  }
+
+  // Deletes move records to Trash, so they run without a confirm dialog and
+  // offer Undo instead. Resolves true when the item left the list.
+  async function trash(url, label, reload) {
+    try {
+      const result = await api(url, { method: "DELETE" });
+      showToast({ label, trashId: result?.trashId || "", reload });
+      await reload?.();
+      return true;
+    } catch (err) {
+      showToast({ error: err.message || "That could not be deleted." });
+      return false;
+    }
+  }
+
+  async function undo() {
+    if (!toast?.trashId) return;
+    const { trashId, reload, label } = toast;
+    try {
+      await api(`/api/admin/trash/${trashId}/restore`, { method: "POST" });
+      showToast({ label, restored: true });
+      await reload?.();
+    } catch (err) {
+      showToast({ error: err.message || "That could not be restored." });
+    }
+  }
+
   async function logout() {
     await api("/api/admin/logout", { method: "POST" });
     navigate("/admin/login");
@@ -344,6 +380,7 @@ function Shell() {
           <NavLink to="/admin/messages">
             Messages {unread > 0 && <em className="nav-count">{unread}</em>}
           </NavLink>
+          <NavLink to="/admin/trash">Trash</NavLink>
           <NavLink to="/admin/password">Sign-in details</NavLink>
         </nav>
         <div className="desk-foot">
@@ -351,7 +388,23 @@ function Shell() {
           <button type="button" onClick={logout}>Sign out</button>
         </div>
       </aside>
-      <div className="desk-main"><Outlet /></div>
+      <div className="desk-main"><Outlet context={{ trash }} /></div>
+      <div className="desk-toast-region" role="status" aria-live="polite">
+        {toast && (
+          <div className={toast.error ? "desk-toast is-error" : "desk-toast"}>
+            <span>
+              {toast.error
+                ? toast.error
+                : toast.restored
+                  ? `${toast.label} restored.`
+                  : `${toast.label} moved to Trash.`}
+            </span>
+            {toast.trashId && !toast.restored && <button type="button" onClick={undo}>Undo</button>}
+            {!toast.error && !toast.restored && <Link to="/admin/trash" onClick={() => showToast(null)}>Open Trash</Link>}
+            <button type="button" className="desk-toast-close" aria-label="Dismiss" onClick={() => showToast(null)}>×</button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -411,6 +464,40 @@ function Login() {
 function ForcePassword({ onChanged }) {
   const navigate = useNavigate();
   const [error, setError] = useState("");
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
+  function showToast(next) {
+    window.clearTimeout(toastTimer.current);
+    setToast(next);
+    if (next && !next.error) toastTimer.current = window.setTimeout(() => setToast(null), 12000);
+  }
+
+  // Deletes move records to Trash, so they run without a confirm dialog and
+  // offer Undo instead. Resolves true when the item left the list.
+  async function trash(url, label, reload) {
+    try {
+      const result = await api(url, { method: "DELETE" });
+      showToast({ label, trashId: result?.trashId || "", reload });
+      await reload?.();
+      return true;
+    } catch (err) {
+      showToast({ error: err.message || "That could not be deleted." });
+      return false;
+    }
+  }
+
+  async function undo() {
+    if (!toast?.trashId) return;
+    const { trashId, reload, label } = toast;
+    try {
+      await api(`/api/admin/trash/${trashId}/restore`, { method: "POST" });
+      showToast({ label, restored: true });
+      await reload?.();
+    } catch (err) {
+      showToast({ error: err.message || "That could not be restored." });
+    }
+  }
+
   async function logout() {
     await api("/api/admin/logout", { method: "POST" });
     navigate("/admin/login");
@@ -550,6 +637,7 @@ const blankPublication = {
 };
 
 function PublicationsAdmin() {
+  const { trash } = useOutletContext();
   const [items, setItems] = useState([]);
   const [draft, setDraft] = useState(null);
   const [error, setError] = useState("");
@@ -596,9 +684,7 @@ function PublicationsAdmin() {
   }
 
   async function remove(id) {
-    if (!window.confirm("Remove this publication from the public archive?")) return;
-    await api(`/api/admin/publications/${id}`, { method: "DELETE" });
-    load();
+    await trash(`/api/admin/publications/${id}`, "Publication", load);
   }
 
   return (
@@ -713,6 +799,7 @@ function listFrom(text) {
 }
 
 function ArticlesAdmin() {
+  const { trash } = useOutletContext();
   const [items, setItems] = useState([]);
   const [contributors, setContributors] = useState([]);
   const [draft, setDraft] = useState(null);
@@ -781,10 +868,7 @@ function ArticlesAdmin() {
   }
 
   async function remove(id) {
-    if (!window.confirm("Remove this piece from the public site?")) return;
-    await api(`/api/admin/articles/${id}`, { method: "DELETE" });
-    if (draft?._id === id) setDraft(null);
-    load();
+    if (await trash(`/api/admin/articles/${id}`, "Article", load) && draft?._id === id) setDraft(null);
   }
 
   const categories = draft?.kind === "opinion" ? OPINION_CATEGORIES : REVIEW_CATEGORIES;
@@ -907,6 +991,7 @@ function ArticlesAdmin() {
 const blankProject = { title: "", description: "", sortOrder: 0, published: true };
 
 function ProjectsAdmin() {
+  const { trash } = useOutletContext();
   const [items, setItems] = useState([]);
   const [draft, setDraft] = useState(null);
   const [error, setError] = useState("");
@@ -945,10 +1030,7 @@ function ProjectsAdmin() {
   }
 
   async function remove(id) {
-    if (!window.confirm("Delete this project?")) return;
-    await api(`/api/admin/projects/${id}`, { method: "DELETE" });
-    if (draft?._id === id) setDraft(null);
-    load();
+    if (await trash(`/api/admin/projects/${id}`, "Project", load) && draft?._id === id) setDraft(null);
   }
 
   return (
@@ -1004,6 +1086,7 @@ const blankContributor = {
 };
 
 function ContributorsAdmin() {
+  const { trash } = useOutletContext();
   const [items, setItems] = useState([]);
   const [draft, setDraft] = useState(null);
   const [error, setError] = useState("");
@@ -1046,10 +1129,7 @@ function ContributorsAdmin() {
   }
 
   async function remove(id) {
-    if (!window.confirm("Delete this contributor profile?")) return;
-    await api(`/api/admin/contributors/${id}`, { method: "DELETE" });
-    if (draft?._id === id) setDraft(null);
-    load();
+    if (await trash(`/api/admin/contributors/${id}`, "Contributor profile", load) && draft?._id === id) setDraft(null);
   }
 
   return (
@@ -1108,6 +1188,7 @@ function ContributorsAdmin() {
 }
 
 function CommentsAdmin() {
+  const { trash } = useOutletContext();
   const [items, setItems] = useState([]);
   const [replyFor, setReplyFor] = useState(null);
   const [replyText, setReplyText] = useState("");
@@ -1117,13 +1198,10 @@ function CommentsAdmin() {
   useEffect(load, []);
 
   async function remove(id) {
-    if (!window.confirm("Delete this comment?")) return;
-    await api(`/api/admin/comments/${id}`, { method: "DELETE" });
-    if (replyFor === id) {
+    if (await trash(`/api/admin/comments/${id}`, "Comment", load) && replyFor === id) {
       setReplyFor(null);
       setReplyText("");
     }
-    load();
   }
 
   async function sendReply(event) {
@@ -1202,7 +1280,103 @@ function CommentsAdmin() {
   );
 }
 
+const TRASH_KINDS = {
+  publication: ["Publication"],
+  article: ["Article"],
+  project: ["Project"],
+  comment: ["Comment"],
+  contributor: ["Contributor"],
+  message: ["Enquiry"],
+};
+
+function TrashAdmin() {
+  const [items, setItems] = useState(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [working, setWorking] = useState(null);
+  function load() {
+    return api("/api/admin/trash")
+      .then((list) => setItems(Array.isArray(list) ? list : []))
+      .catch((err) => { setItems([]); setError(err.message); });
+  }
+  useEffect(() => { load(); }, []);
+
+  async function run(id, action) {
+    setWorking(id);
+    setError("");
+    setNotice("");
+    try {
+      await action();
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  function restore(item) {
+    const [label] = TRASH_KINDS[item.kind] || ["Item"];
+    return run(item._id, async () => {
+      await api(`/api/admin/trash/${item._id}/restore`, { method: "POST" });
+      setNotice(`${label} restored.`);
+    });
+  }
+
+  function destroy(item) {
+    if (!window.confirm("Delete this permanently? It cannot be restored afterwards.")) return;
+    run(item._id, () => api(`/api/admin/trash/${item._id}`, { method: "DELETE" }));
+  }
+
+  function emptyTrash() {
+    if (!window.confirm(`Permanently delete all ${items.length} items in the trash? This cannot be undone.`)) return;
+    run("all", () => api("/api/admin/trash", { method: "DELETE" }));
+  }
+
+  const list = items || [];
+  return (
+    <>
+      <header className="desk-head split">
+        <div>
+          <p className="kicker">Archive</p>
+          <h1>Trash</h1>
+          <p>Deleted items stay here for 30 days and can be restored with everything they had. After that they are removed for good.</p>
+        </div>
+        {list.length > 0 && (
+          <div className="desk-tools">
+            <button type="button" className="danger" disabled={working === "all"} onClick={emptyTrash}>Empty trash</button>
+          </div>
+        )}
+      </header>
+      {notice && <p className="notice" role="status">{notice}</p>}
+      {error && <p className="notice error" role="alert">{error}</p>}
+      <div className="table-wrap desk-panel">
+        <table>
+          <thead><tr><th>Deleted</th><th>Type</th><th>Item</th><th>Removed for good</th><th /></tr></thead>
+          <tbody>
+            {list.map((item) => (
+              <tr key={item._id}>
+                <td className="col-fit" data-label="Deleted">{String(item.deletedAt).slice(0, 10)}</td>
+                <td className="col-fit" data-label="Type">{(TRASH_KINDS[item.kind] || [item.kind])[0]}</td>
+                <td data-label="Item">{item.label || <span className="note">Untitled</span>}</td>
+                <td className="col-fit" data-label="Removed for good">{String(item.purgeAt).slice(0, 10)}</td>
+                <td className="row-actions" data-label="Actions">
+                  <button type="button" disabled={working === item._id} onClick={() => restore(item)}>Restore</button>
+                  <button type="button" className="danger" disabled={working === item._id} onClick={() => destroy(item)}>Delete forever</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {items === null && <p className="note">Loading the trash…</p>}
+        {items !== null && list.length === 0 && <p className="note">The trash is empty.</p>}
+      </div>
+    </>
+  );
+}
+
 function Messages() {
+  const { trash } = useOutletContext();
   const [items, setItems] = useState([]);
   const [openId, setOpenId] = useState(null);
   const [filter, setFilter] = useState("all");
@@ -1226,10 +1400,7 @@ function Messages() {
     }
   }
   async function remove(id) {
-    if (!window.confirm("Delete this enquiry?")) return;
-    await api(`/api/admin/messages/${id}`, { method: "DELETE" });
-    if (openId === id) setOpenId(null);
-    load();
+    if (await trash(`/api/admin/messages/${id}`, "Enquiry", load) && openId === id) setOpenId(null);
   }
 
   async function sendReply(event) {
@@ -1419,6 +1590,7 @@ export default function Admin() {
         <Route path="media" element={<MediaAdmin />} />
         <Route path="comments" element={<CommentsAdmin />} />
         <Route path="messages" element={<Messages />} />
+        <Route path="trash" element={<TrashAdmin />} />
         <Route path="password" element={<Password />} />
       </Route>
     </Routes>

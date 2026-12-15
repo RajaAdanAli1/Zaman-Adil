@@ -1509,6 +1509,14 @@ textarea::-webkit-resizer {
 .desk-bar, .desk-scrim { display: none; }
 .desk-narrow { max-width: 40rem; }
 .danger { min-height: 2.25rem; display: inline-flex; align-items: center; }
+.desk-toast-region { position: fixed; left: 50%; bottom: calc(1.2rem + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60; width: min(36rem, calc(100vw - 2rem)); pointer-events: none; }
+.desk-toast { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; padding: 0.75rem 0.85rem 0.75rem 1.1rem; background: #1b1d22; color: var(--ink); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45); }
+.desk-toast > span { flex: 1 1 12rem; }
+.desk-toast button, .desk-toast a { background: none; border: 0; padding: 0.35rem 0.4rem; min-height: 2.25rem; color: var(--gold-2); font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
+.desk-toast button:hover, .desk-toast a:hover { text-decoration: underline; }
+.desk-toast .desk-toast-close { color: var(--muted); font-size: 1.25rem; line-height: 1; padding: 0.35rem 0.55rem; }
+.desk-toast.is-error { border-color: rgba(255, 180, 180, 0.45); }
+.desk-toast.is-error > span { color: var(--danger); }
 .table-wrap {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;

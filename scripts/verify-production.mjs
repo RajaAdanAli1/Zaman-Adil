@@ -359,6 +359,27 @@ async function main() {
     });
     const gone = await (await fetch(`${base}/current-projects`)).text();
     check("desk deletes clear cached pages", removed.ok && !gone.includes(projectTitle));
+    const removedBody = removed.ok ? await removed.json() : {};
+    const trashList = await (await fetch(`${base}/api/admin/trash`, { headers: { Cookie: renewed } })).json();
+    check("desk deletes go to the trash", Boolean(removedBody.trashId) && trashList.some((entry) => entry._id === removedBody.trashId && entry.kind === "project"));
+    const anonymousRestore = await fetch(`${base}/api/admin/trash/${removedBody.trashId}/restore`, { method: "POST", headers: { Origin: base } });
+    check("restoring needs a desk session", anonymousRestore.status === 401);
+    const restoredProject = await fetch(`${base}/api/admin/trash/${removedBody.trashId}/restore`, {
+      method: "POST",
+      headers: { Origin: base, Cookie: renewed },
+    });
+    const back = await (await fetch(`${base}/current-projects`)).text();
+    const projectsAfter = await (await fetch(`${base}/api/admin/projects`, { headers: { Cookie: renewed } })).json();
+    check(
+      "restore brings the item back with its id",
+      restoredProject.status === 200 && back.includes(projectTitle) && projectsAfter.some((item) => item._id === project._id && item.title === projectTitle),
+    );
+    const trashAfterRestore = await (await fetch(`${base}/api/admin/trash`, { headers: { Cookie: renewed } })).json();
+    check("restored items leave the trash", !trashAfterRestore.some((entry) => entry._id === removedBody.trashId));
+    const removedAgain = await (await fetch(`${base}/api/admin/projects/${project._id}`, { method: "DELETE", headers: { Origin: base, Cookie: renewed } })).json();
+    const purged = await fetch(`${base}/api/admin/trash/${removedAgain.trashId}`, { method: "DELETE", headers: { Origin: base, Cookie: renewed } });
+    const purgedRestore = await fetch(`${base}/api/admin/trash/${removedAgain.trashId}/restore`, { method: "POST", headers: { Origin: base, Cookie: renewed } });
+    check("items deleted from the trash are gone for good", purged.status === 200 && purgedRestore.status === 404);
     const wrongRename = await fetch(`${base}/api/admin/username`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: base, Cookie: renewed },
