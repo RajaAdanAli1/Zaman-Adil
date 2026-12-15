@@ -214,6 +214,17 @@ export const copy = {
   },
 };
 
+// Shortens text for cards at a word boundary and adds an ellipsis, so an
+// excerpt never ends mid-word ("…digital habits are chang").
+export function excerptText(value, max = 220) {
+  const text = String(value || "").replace(/\s+/g, " ").trim();
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max + 1);
+  const space = cut.lastIndexOf(" ");
+  const head = (space > max * 0.6 ? cut.slice(0, space) : text.slice(0, max)).replace(/[\s,;:.\-–—]+$/u, "");
+  return `${head}…`;
+}
+
 export function normalizeLang(value) {
   return value === "ur" ? "ur" : "en";
 }
@@ -325,7 +336,7 @@ export function selectEdition(item, preferred) {
     title: alt.title,
     subtitle: alt.subtitle || "",
     summary: alt.summary || "",
-    excerpt: alt.excerpt || String(excerptSource).slice(0, 220).trim(),
+    excerpt: alt.excerpt || excerptText(excerptSource),
     citation: alt.citation || "",
     paragraphs: alt.paragraphs || [],
     sections: alt.sections || [],
