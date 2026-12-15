@@ -7,6 +7,7 @@ import { createApp } from "./app.js";
 import { assertRuntimeConfig } from "./auth.js";
 import { connectDatabase, disconnectDatabase, markDatabaseReady } from "./db.js";
 import { clientBuildIsCurrent, writeClientStamp } from "../../scripts/client-stamp.mjs";
+import { warmPageCache } from "./pagecache.js";
 import { clientIndex, repoRoot } from "./paths.js";
 import { publicError } from "./redact.js";
 import { seedIfEmpty } from "./seed.js";
@@ -158,6 +159,7 @@ export async function start() {
     server.close();
     throw error;
   }
+  warmPageCache().catch(() => {});
   return server;
 }
 

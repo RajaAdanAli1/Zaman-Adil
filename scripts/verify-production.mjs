@@ -220,6 +220,7 @@ async function main() {
     const home = await fetch(`${base}/`);
     const homeHtml = await home.text();
     check("homepage", home.status === 200 && homeHtml.includes('id="root"') && homeHtml.includes("<h1>") && !homeHtml.includes("<noscript><nav>") && !homeHtml.includes("/src/main.jsx"));
+    check("HTML is compressed", home.headers.get("content-encoding") === "gzip" || home.headers.get("content-encoding") === "br");
     check("security headers", ["nosniff", "DENY", "max-age=31536000"].every((token) => [...home.headers].some(([, value]) => value.includes(token))) && (home.headers.get("content-security-policy") || "").includes("default-src 'self'"));
 
     const assetPath = homeHtml.match(/\/assets\/[^"']+\.js/)?.[0];
@@ -297,6 +298,23 @@ async function main() {
     check("desk opens after the password change", opened.status === 200);
     const stale = await fetch(`${base}/api/admin/stats`, { headers: { Cookie: session } });
     check("previous session is revoked", stale.status === 401);
+
+    const before = await (await fetch(`${base}/current-projects`)).text();
+    const projectTitle = "Verify cache invalidation project";
+    const created = await fetch(`${base}/api/admin/projects`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: base, Cookie: renewed },
+      body: JSON.stringify({ title: projectTitle, description: "Checks that desk edits reach cached pages." }),
+    });
+    const project = created.status === 201 ? await created.json() : {};
+    const after = await (await fetch(`${base}/current-projects`)).text();
+    check("desk edits show on cached pages at once", !before.includes(projectTitle) && after.includes(projectTitle));
+    const removed = await fetch(`${base}/api/admin/projects/${project._id}`, {
+      method: "DELETE",
+      headers: { Origin: base, Cookie: renewed },
+    });
+    const gone = await (await fetch(`${base}/current-projects`)).text();
+    check("desk deletes clear cached pages", removed.ok && !gone.includes(projectTitle));
 
     child.send("shutdown");
     const exitCode = await new Promise((resolve) => {

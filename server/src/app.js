@@ -1,4 +1,5 @@
 import express from "express";
+import compression from "compression";
 import cookieParser from "cookie-parser";
 import fs from "node:fs";
 import path from "node:path";
@@ -8,7 +9,8 @@ import { databaseReady } from "./db.js";
 import { clientDist, clientIndex } from "./paths.js";
 import { publicError } from "./redact.js";
 import { ORIGIN } from "../../shared/seo.js";
-import { applyTemplate, documentMarkdown, llmsTxt, pagesSitemapXml, publicationsSitemapXml, resolveDocument, robotsTxt, sitemapIndexXml, writingSitemapXml } from "./seo.js";
+import { applyTemplate, documentMarkdown, llmsTxt, pagesSitemapXml, publicationsSitemapXml, robotsTxt, sitemapIndexXml, writingSitemapXml } from "./seo.js";
+import { cached, cachedDocument, invalidateOnWrite } from "./pagecache.js";
 import { handleMcp, mcpServerCard } from "./mcp.js";
 import { csrfProtection, originAllowed, securityHeaders, trustProxySetting } from "./security.js";
 
@@ -77,6 +79,7 @@ export function createApp() {
     });
 
   app.use(securityHeaders);
+  app.use(compression());
   app.use((req, res, next) => {
     const origin = req.get("origin");
     if (origin && originAllowed(origin, req)) {
@@ -101,7 +104,7 @@ export function createApp() {
     if (!databaseReady()) return res.status(503).json({ ok: false });
     res.json({ ok: true });
   });
-  app.use("/api/admin", adminRoutes);
+  app.use("/api/admin", invalidateOnWrite, adminRoutes);
   app.use("/api", publicRoutes);
   app.use("/api", (_req, res) => res.status(404).json({ error: "Not found." }));
 
@@ -140,7 +143,7 @@ export function createApp() {
 
   app.get("/sitemap-publications.xml", async (_req, res, next) => {
     try {
-      sendText(res, "application/xml", await publicationsSitemapXml());
+      sendText(res, "application/xml", await cached("sitemap:publications", publicationsSitemapXml));
     } catch (error) {
       next(error);
     }
@@ -148,7 +151,7 @@ export function createApp() {
 
   app.get("/sitemap-writing.xml", async (_req, res, next) => {
     try {
-      sendText(res, "application/xml", await writingSitemapXml());
+      sendText(res, "application/xml", await cached("sitemap:writing", writingSitemapXml));
     } catch (error) {
       next(error);
     }
@@ -205,7 +208,7 @@ export function createApp() {
         }
         if (!markdownPath && path.extname(req.path)) return res.status(404).end();
         const template = readTemplate();
-        const document = await resolveDocument(pagePath);
+        const document = await cachedDocument(pagePath);
         // .md URLs are agent convenience copies; keep the HTML path as the indexed URL.
         if (markdownPath) res.setHeader("X-Robots-Tag", "noindex, follow");
         else if (document.robotsHeader) res.setHeader("X-Robots-Tag", document.robotsHeader);
