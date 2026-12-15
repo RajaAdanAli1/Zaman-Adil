@@ -227,7 +227,7 @@ async function main() {
     check("built JavaScript asset", Boolean(asset && asset.ok && (asset.headers.get("content-type") || "").includes("javascript")));
     check("hashed assets are cached immutably", asset?.headers.get("cache-control")?.includes("immutable") === true);
 
-    const logo = await fetch(`${base}/media/logo.png`);
+    const logo = await fetch(`${base}/media/logo.jpg`);
     check("public image", logo.status === 200 && (logo.headers.get("content-type") || "").includes("image"));
 
     const about = await fetch(`${base}/about`);
