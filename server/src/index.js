@@ -15,7 +15,7 @@ import { seedIfEmpty } from "./seed.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 if (process.env.NODE_ENV !== "test" && process.env.NODE_ENV !== "production") {
-  dotenv.config({ path: path.join(__dirname, "..", ".env") });
+  dotenv.config({ path: path.join(__dirname, "..", ".env"), quiet: true });
 }
 
 export function parseListenPort(value) {
