@@ -427,6 +427,39 @@ async function main() {
       resetOutput.slice(-300),
     );
     child.kill();
+    await new Promise((resolve) => child.once("close", resolve));
+
+    const secondPort = await freePort();
+    const secondBase = `http://127.0.0.1:${secondPort}`;
+    let secondOutput = "";
+    child = spawn(process.execPath, ["server.js"], {
+      cwd: root,
+      env: childEnv({
+        PORT: String(secondPort),
+        HOST: "127.0.0.1",
+        JWT_SECRET: jwt,
+        MONGODB_URI: mongoUri,
+        ADMIN_USERNAME: " verify-second ",
+        ADMIN_RESET_PASSWORD: `"${resetPassword}"`,
+        TRUST_PROXY: "0",
+      }),
+      stdio: ["ignore", "pipe", "pipe", "ipc"],
+      windowsHide: true,
+    });
+    child.stdout.on("data", (chunk) => { secondOutput += chunk; });
+    child.stderr.on("data", (chunk) => { secondOutput += chunk; });
+    await waitForHealth(secondBase, child);
+    const secondLogin = await fetch(`${secondBase}/api/admin/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: secondBase },
+      body: JSON.stringify({ username: "verify-second", password: resetPassword }),
+    });
+    check(
+      "a new ADMIN_USERNAME with the same reset password still applies, quotes and spaces trimmed",
+      secondLogin.status === 200 && secondOutput.includes("Admin sign-in reset for verify-second"),
+      secondOutput.slice(-300),
+    );
+    child.kill();
   } finally {
     if (child && child.exitCode == null) child.kill();
     await memory.stop();
