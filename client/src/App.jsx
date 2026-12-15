@@ -3,7 +3,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Chrome";
 import Home from "./pages/Home";
 
-const Admin = lazy(() => import("./pages/Admin"));
+const Admin = lazy(() => import("./pages/Admin.jsx"));
 const loadPublications = () => import("./pages/Publications");
 const Publications = lazy(() => loadPublications().then((mod) => ({ default: mod.default })));
 const PublicationPage = lazy(() => loadPublications().then((mod) => ({ default: mod.PublicationPage })));
