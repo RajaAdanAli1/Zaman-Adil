@@ -89,35 +89,48 @@ export async function seedIfEmpty() {
 }
 
 // Account recovery from the host's environment variables, for when nobody can sign in.
-// Set ADMIN_RESET_PASSWORD (and optionally ADMIN_USERNAME) and restart. The reset is
-// applied once per value, so leaving the variable in place does not undo later changes,
-// but it should still be removed after use.
+// Set ADMIN_RESET_PASSWORD (and optionally ADMIN_USERNAME) and restart. Each username and
+// password pair is applied once, so leaving the variables in place does not undo later
+// desk changes, but they should still be removed after use. Every outcome is logged.
+function envValue(name) {
+  // Hosting dashboards sometimes keep quotes or stray spaces typed around a value.
+  return String(process.env[name] || "").trim().replace(/^(["'])(.*)\1$/s, "$2");
+}
+
 export async function applyAdminReset() {
-  const reset = process.env.ADMIN_RESET_PASSWORD || "";
+  const reset = envValue("ADMIN_RESET_PASSWORD");
   if (!reset) return;
   if (reset.length < 10 || reset.length > 200 || reset === DEV_ADMIN_PASSWORD) {
-    console.error("ADMIN_RESET_PASSWORD ignored: use a unique password of 10 to 200 characters.");
+    console.error(`ADMIN_RESET_PASSWORD ignored: it has ${reset.length} characters. Use a unique password of 10 to 200 characters.`);
     return;
   }
-  const wanted = (process.env.ADMIN_USERNAME || "").trim();
+  const wanted = envValue("ADMIN_USERNAME");
   if (wanted && !/^[A-Za-z0-9._-]{3,80}$/.test(wanted)) {
-    console.error("ADMIN_RESET_PASSWORD ignored: ADMIN_USERNAME must be 3 to 80 letters, numbers, dots, dashes or underscores.");
+    console.error("ADMIN_RESET_PASSWORD ignored: ADMIN_USERNAME must be 3 to 80 letters, numbers, dots, dashes or underscores, with no spaces or @.");
     return;
   }
   const user = (wanted && await User.findOne({ username: wanted })) || await User.findOne().sort({ _id: 1 });
-  if (!user) return;
-  if (user.resetHash && await bcrypt.compare(reset, user.resetHash)) return;
-  if (wanted && wanted !== user.username) {
-    if (await User.exists({ username: wanted, _id: { $ne: user._id } })) {
+  if (!user) {
+    console.error("ADMIN_RESET_PASSWORD ignored: there is no admin account yet. Set ADMIN_PASSWORD instead.");
+    return;
+  }
+  const target = wanted || user.username;
+  const marker = `${target}\n${reset}`;
+  if (user.username === target && user.resetHash && await bcrypt.compare(marker, user.resetHash)) {
+    console.log(`ADMIN_RESET_PASSWORD already applied for ${user.username}; nothing changed. Remove it from the environment.`);
+    return;
+  }
+  if (target !== user.username) {
+    if (await User.exists({ username: target, _id: { $ne: user._id } })) {
       console.error("ADMIN_RESET_PASSWORD ignored: ADMIN_USERNAME belongs to another account.");
       return;
     }
-    user.username = wanted;
+    user.username = target;
   }
   user.passwordHash = await bcrypt.hash(reset, 12);
-  user.resetHash = await bcrypt.hash(reset, 12);
+  user.resetHash = await bcrypt.hash(marker, 12);
   user.mustChangePassword = false;
   user.sessionVersion = (user.sessionVersion || 0) + 1;
   await user.save();
-  console.log(`Admin sign-in reset for ${user.username}. Remove ADMIN_RESET_PASSWORD from the environment now.`);
+  console.log(`Admin sign-in reset for ${user.username} (password of ${reset.length} characters). Remove ADMIN_RESET_PASSWORD from the environment now.`);
 }
