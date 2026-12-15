@@ -315,6 +315,26 @@ async function main() {
     });
     const gone = await (await fetch(`${base}/current-projects`)).text();
     check("desk deletes clear cached pages", removed.ok && !gone.includes(projectTitle));
+    const wrongRename = await fetch(`${base}/api/admin/username`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: base, Cookie: renewed },
+      body: JSON.stringify({ username: "verify-renamed", current: "not-the-password" }),
+    });
+    check("username change needs the current password", wrongRename.status === 400);
+    const renamed = await fetch(`${base}/api/admin/username`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: base, Cookie: renewed },
+      body: JSON.stringify({ username: "verify-renamed", current: replacement }),
+    });
+    const renamedCookie = cookieHeader(renamed);
+    const me = await fetch(`${base}/api/admin/me`, { headers: { Cookie: renamedCookie } });
+    check("username change", renamed.status === 200 && me.status === 200 && (await me.json()).username === "verify-renamed");
+    const oldName = await fetch(`${base}/api/admin/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: base },
+      body: JSON.stringify({ username: "verify-admin", password: replacement }),
+    });
+    check("old username no longer signs in", oldName.status === 401);
 
     child.send("shutdown");
     const exitCode = await new Promise((resolve) => {
@@ -329,6 +349,40 @@ async function main() {
       exitCode === 0 && output.includes("Shutting down (IPC)"),
       `code=${exitCode} tail=${output.slice(-300)}`,
     );
+
+    const resetPort = await freePort();
+    const resetBase = `http://127.0.0.1:${resetPort}`;
+    const resetPassword = "verify-reset-password";
+    let resetOutput = "";
+    child = spawn(process.execPath, ["server.js"], {
+      cwd: root,
+      env: childEnv({
+        PORT: String(resetPort),
+        HOST: "127.0.0.1",
+        JWT_SECRET: jwt,
+        MONGODB_URI: mongoUri,
+        ADMIN_USERNAME: "verify-recovered",
+        ADMIN_RESET_PASSWORD: resetPassword,
+        TRUST_PROXY: "0",
+      }),
+      stdio: ["ignore", "pipe", "pipe", "ipc"],
+      windowsHide: true,
+    });
+    child.stdout.on("data", (chunk) => { resetOutput += chunk; });
+    child.stderr.on("data", (chunk) => { resetOutput += chunk; });
+    await waitForHealth(resetBase, child);
+    const recovered = await fetch(`${resetBase}/api/admin/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: resetBase },
+      body: JSON.stringify({ username: "verify-recovered", password: resetPassword }),
+    });
+    const recoveredBody = await recovered.json();
+    check(
+      "ADMIN_RESET_PASSWORD recovers the admin account",
+      recovered.status === 200 && recoveredBody.mustChangePassword === false && resetOutput.includes("Admin sign-in reset for verify-recovered") && !resetOutput.includes(resetPassword),
+      resetOutput.slice(-300),
+    );
+    child.kill();
   } finally {
     if (child && child.exitCode == null) child.kill();
     await memory.stop();

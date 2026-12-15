@@ -41,6 +41,7 @@ On the same screen, choose **Import .env** and select [`hostinger.env.example`](
 | `ADMIN_PASSWORD` | A unique password of at least 10 characters. Required only for that first account. The desk asks for a replacement at the first sign-in. Do not reuse `AdilZaman-Admin-2026`. |
 | `SITE_URL` | `https://zamanadil.com`, or the `https://` origin visitors actually use. |
 | `MAIL_TO` | Inbox for contact messages. `zamanuog@gmail.com` is the default when this is empty. FormSubmit may send that inbox one activation email before delivery works. |
+| `ADMIN_RESET_PASSWORD` | Only for recovery, when nobody can sign in. Set it to a new password (10+ characters), optionally with `ADMIN_USERNAME` set to the name you want, then restart. The log shows `Admin sign-in reset for <name>`. Sign in, then delete this row. A value is applied only once, so leaving it does not undo later desk changes. |
 | `IP_HASH_SALT` | Optional. A long random value, so address hashes survive a restart. Leave it out to generate a new salt on every start. |
 
 Do not add these. The process already has the right behaviour when they are absent:

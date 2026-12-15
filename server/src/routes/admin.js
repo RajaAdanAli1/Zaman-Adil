@@ -503,4 +503,30 @@ router.post("/password", requireAdmin, async (req, res, next) => {
   }
 });
 
+router.post("/username", requireDesk, async (req, res, next) => {
+  try {
+    const nextName = typeof req.body?.username === "string" ? req.body.username.trim() : "";
+    const current = typeof req.body?.current === "string" ? req.body.current : "";
+    if (!/^[A-Za-z0-9._-]{3,80}$/.test(nextName)) {
+      return res.status(400).json({ error: "Use 3 to 80 letters, numbers, dots, dashes or underscores." });
+    }
+    const user = await User.findById(req.admin.id);
+    if (!user) return res.status(401).json({ error: "Sign in required." });
+    if (!current || !(await bcrypt.compare(current, user.passwordHash))) {
+      return res.status(400).json({ error: "The current password is not correct." });
+    }
+    if (nextName === user.username) return res.status(400).json({ error: "That is already your username." });
+    if (await User.exists({ username: nextName, _id: { $ne: user._id } })) {
+      return res.status(409).json({ error: "That username is taken." });
+    }
+    user.username = nextName;
+    user.sessionVersion = (user.sessionVersion || 0) + 1;
+    await user.save();
+    setSession(res, signSession(user));
+    res.json({ ok: true, username: user.username });
+  } catch (error) {
+    next(error);
+  }
+});
+
 export default router;
