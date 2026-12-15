@@ -298,6 +298,27 @@ async function main() {
     const stale = await fetch(`${base}/api/admin/stats`, { headers: { Cookie: session } });
     check("previous session is revoked", stale.status === 401);
 
+    const wrongRename = await fetch(`${base}/api/admin/username`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: base, Cookie: renewed },
+      body: JSON.stringify({ username: "verify-renamed", current: "not-the-password" }),
+    });
+    check("username change needs the current password", wrongRename.status === 400);
+    const renamed = await fetch(`${base}/api/admin/username`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: base, Cookie: renewed },
+      body: JSON.stringify({ username: "verify-renamed", current: replacement }),
+    });
+    const renamedCookie = cookieHeader(renamed);
+    const me = await fetch(`${base}/api/admin/me`, { headers: { Cookie: renamedCookie } });
+    check("username change", renamed.status === 200 && me.status === 200 && (await me.json()).username === "verify-renamed");
+    const oldName = await fetch(`${base}/api/admin/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: base },
+      body: JSON.stringify({ username: "verify-admin", password: replacement }),
+    });
+    check("old username no longer signs in", oldName.status === 401);
+
     child.send("shutdown");
     const exitCode = await new Promise((resolve) => {
       const timer = setTimeout(() => resolve(null), 8000);

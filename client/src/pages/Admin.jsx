@@ -182,7 +182,7 @@ function Shell() {
           <NavLink to="/admin/messages">
             Messages {unread > 0 && <em className="nav-count">{unread}</em>}
           </NavLink>
-          <NavLink to="/admin/password">Password</NavLink>
+          <NavLink to="/admin/password">Sign-in details</NavLink>
         </nav>
         <div className="desk-foot">
           <Link to="/">View public site</Link>
@@ -1174,6 +1174,7 @@ function Password() {
     }
   }
   return (
+    <>
     <form className="admin-form desk-panel desk-narrow" onSubmit={submit}>
       <header className="desk-head">
         <p className="kicker">Security</p>
@@ -1186,6 +1187,47 @@ function Password() {
       <label className="field">New password<input name="password" type="password" required minLength={10} autoComplete="new-password" /></label>
       <label className="field">Confirm new password<input name="confirm" type="password" required minLength={10} autoComplete="new-password" /></label>
       <button className="btn solid" type="submit">Update password</button>
+    </form>
+    <Username />
+    </>
+  );
+}
+
+function Username() {
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+  const [name, setName] = useState("");
+  useEffect(() => {
+    api("/api/admin/me").then((data) => setName(data.username || "")).catch(() => {});
+  }, []);
+  async function submit(event) {
+    event.preventDefault();
+    setError("");
+    setStatus("");
+    const data = new FormData(event.target);
+    try {
+      const saved = await api("/api/admin/username", {
+        method: "POST",
+        body: { username: String(data.get("username") || "").trim(), current: data.get("current") },
+      });
+      setName(saved.username);
+      setStatus(`Username changed to ${saved.username}. Use it the next time you sign in.`);
+      event.target.reset();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+  return (
+    <form className="admin-form desk-panel desk-narrow" onSubmit={submit}>
+      <header className="desk-head">
+        <h2>Username</h2>
+        <p>{name ? <>You sign in as <strong>{name}</strong>. </> : null}Use 3 to 80 letters, numbers, dots, dashes or underscores.</p>
+      </header>
+      {status && <p className="notice">{status}</p>}
+      {error && <p className="notice error" role="alert">{error}</p>}
+      <label className="field">New username<input name="username" required minLength={3} maxLength={80} pattern="[A-Za-z0-9._\-]+" autoComplete="username" /></label>
+      <label className="field">Current password<input name="current" type="password" required autoComplete="current-password" /></label>
+      <button className="btn solid" type="submit">Change username</button>
     </form>
   );
 }
