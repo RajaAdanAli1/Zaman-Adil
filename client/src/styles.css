@@ -1556,7 +1556,7 @@ td, th { overflow-wrap: break-word; }
   .area-card:hover, .service-card:hover, .story-card:hover, .pub:hover { border-color: rgba(228, 201, 138, 0.55); }
   .story-card:hover img { transform: scale(1.04); }
 }
-@media (max-width: 1180px) {
+@media (max-width: 1239px) {
   .masthead { overflow: visible; }
   .masthead .search-btn { margin-left: auto; }
   .nav {
@@ -1611,6 +1611,24 @@ td, th { overflow-wrap: break-word; }
   .menu-btn { display: grid; place-items: center; }
   .area-grid, .story-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1240px) {
+  /* Ten links, the brand and search share one row only from here up; below it they collapse into the menu. */
+  .masthead .brand { flex-shrink: 0; }
+  .masthead .nav { flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; column-gap: 0.6rem; }
+  .masthead .nav a { font-size: 0.84rem; }
+  .masthead .search-btn { width: 2.75rem; padding: 0; }
+  .masthead .search-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
 }
 @media (max-width: 999px) {
   .essay-read, .essay-read.has-side { width: 100%; grid-template-columns: minmax(0, 1fr); }

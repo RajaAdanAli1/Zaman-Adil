@@ -91,7 +91,7 @@ function SiteChrome({ children }) {
   }, [open, searchOpen]);
 
   useEffect(() => {
-    const media = window.matchMedia("(min-width: 1181px)");
+    const media = window.matchMedia("(min-width: 1240px)");
     function onChange() {
       if (media.matches) setOpen(false);
     }
@@ -102,7 +102,7 @@ function SiteChrome({ children }) {
   useEffect(() => {
     const nav = navRef.current;
     if (!nav) return undefined;
-    const media = window.matchMedia("(max-width: 1180px)");
+    const media = window.matchMedia("(max-width: 1239px)");
     function sync() {
       const hidden = media.matches && !open;
       nav.inert = hidden;
