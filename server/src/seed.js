@@ -85,4 +85,39 @@ export async function seedIfEmpty() {
     console.log(`Admin user created: ${username}`);
   }
   await User.updateMany({ mustChangePassword: { $exists: false } }, { $set: { mustChangePassword: true } });
+  await applyAdminReset();
+}
+
+// Account recovery from the host's environment variables, for when nobody can sign in.
+// Set ADMIN_RESET_PASSWORD (and optionally ADMIN_USERNAME) and restart. The reset is
+// applied once per value, so leaving the variable in place does not undo later changes,
+// but it should still be removed after use.
+export async function applyAdminReset() {
+  const reset = process.env.ADMIN_RESET_PASSWORD || "";
+  if (!reset) return;
+  if (reset.length < 10 || reset.length > 200 || reset === DEV_ADMIN_PASSWORD) {
+    console.error("ADMIN_RESET_PASSWORD ignored: use a unique password of 10 to 200 characters.");
+    return;
+  }
+  const wanted = (process.env.ADMIN_USERNAME || "").trim();
+  if (wanted && !/^[A-Za-z0-9._-]{3,80}$/.test(wanted)) {
+    console.error("ADMIN_RESET_PASSWORD ignored: ADMIN_USERNAME must be 3 to 80 letters, numbers, dots, dashes or underscores.");
+    return;
+  }
+  const user = (wanted && await User.findOne({ username: wanted })) || await User.findOne().sort({ _id: 1 });
+  if (!user) return;
+  if (user.resetHash && await bcrypt.compare(reset, user.resetHash)) return;
+  if (wanted && wanted !== user.username) {
+    if (await User.exists({ username: wanted, _id: { $ne: user._id } })) {
+      console.error("ADMIN_RESET_PASSWORD ignored: ADMIN_USERNAME belongs to another account.");
+      return;
+    }
+    user.username = wanted;
+  }
+  user.passwordHash = await bcrypt.hash(reset, 12);
+  user.resetHash = await bcrypt.hash(reset, 12);
+  user.mustChangePassword = false;
+  user.sessionVersion = (user.sessionVersion || 0) + 1;
+  await user.save();
+  console.log(`Admin sign-in reset for ${user.username}. Remove ADMIN_RESET_PASSWORD from the environment now.`);
 }

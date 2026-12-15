@@ -220,6 +220,7 @@ async function main() {
     const home = await fetch(`${base}/`);
     const homeHtml = await home.text();
     check("homepage", home.status === 200 && homeHtml.includes('id="root"') && homeHtml.includes("<h1>") && !homeHtml.includes("<noscript><nav>") && !homeHtml.includes("/src/main.jsx"));
+    check("HTML is compressed", home.headers.get("content-encoding") === "gzip" || home.headers.get("content-encoding") === "br");
     check("security headers", ["nosniff", "DENY", "max-age=31536000"].every((token) => [...home.headers].some(([, value]) => value.includes(token))) && (home.headers.get("content-security-policy") || "").includes("default-src 'self'"));
 
     const assetPath = homeHtml.match(/\/assets\/[^"']+\.js/)?.[0];
@@ -338,10 +339,46 @@ async function main() {
     check("cross-site upload is rejected", crossSiteUpload.status === 403);
     const missingUpload = await fetch(`${base}/uploads/${"0".repeat(32)}.png`);
     check("unknown upload returns 404", missingUpload.status === 404);
-    const removed = uploadedBody._id
+    const removedImage = uploadedBody._id
       ? await fetch(`${base}/api/admin/media/${uploadedBody._id}`, { method: "DELETE", headers: { Origin: base, Cookie: renewed } })
       : null;
-    check("unused image can be deleted", removed?.status === 200);
+    check("unused image can be deleted", removedImage?.status === 200);
+    const before = await (await fetch(`${base}/current-projects`)).text();
+    const projectTitle = "Verify cache invalidation project";
+    const created = await fetch(`${base}/api/admin/projects`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: base, Cookie: renewed },
+      body: JSON.stringify({ title: projectTitle, description: "Checks that desk edits reach cached pages." }),
+    });
+    const project = created.status === 201 ? await created.json() : {};
+    const after = await (await fetch(`${base}/current-projects`)).text();
+    check("desk edits show on cached pages at once", !before.includes(projectTitle) && after.includes(projectTitle));
+    const removed = await fetch(`${base}/api/admin/projects/${project._id}`, {
+      method: "DELETE",
+      headers: { Origin: base, Cookie: renewed },
+    });
+    const gone = await (await fetch(`${base}/current-projects`)).text();
+    check("desk deletes clear cached pages", removed.ok && !gone.includes(projectTitle));
+    const wrongRename = await fetch(`${base}/api/admin/username`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: base, Cookie: renewed },
+      body: JSON.stringify({ username: "verify-renamed", current: "not-the-password" }),
+    });
+    check("username change needs the current password", wrongRename.status === 400);
+    const renamed = await fetch(`${base}/api/admin/username`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: base, Cookie: renewed },
+      body: JSON.stringify({ username: "verify-renamed", current: replacement }),
+    });
+    const renamedCookie = cookieHeader(renamed);
+    const me = await fetch(`${base}/api/admin/me`, { headers: { Cookie: renamedCookie } });
+    check("username change", renamed.status === 200 && me.status === 200 && (await me.json()).username === "verify-renamed");
+    const oldName = await fetch(`${base}/api/admin/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: base },
+      body: JSON.stringify({ username: "verify-admin", password: replacement }),
+    });
+    check("old username no longer signs in", oldName.status === 401);
 
     child.send("shutdown");
     const exitCode = await new Promise((resolve) => {
@@ -356,6 +393,40 @@ async function main() {
       exitCode === 0 && output.includes("Shutting down (IPC)"),
       `code=${exitCode} tail=${output.slice(-300)}`,
     );
+
+    const resetPort = await freePort();
+    const resetBase = `http://127.0.0.1:${resetPort}`;
+    const resetPassword = "verify-reset-password";
+    let resetOutput = "";
+    child = spawn(process.execPath, ["server.js"], {
+      cwd: root,
+      env: childEnv({
+        PORT: String(resetPort),
+        HOST: "127.0.0.1",
+        JWT_SECRET: jwt,
+        MONGODB_URI: mongoUri,
+        ADMIN_USERNAME: "verify-recovered",
+        ADMIN_RESET_PASSWORD: resetPassword,
+        TRUST_PROXY: "0",
+      }),
+      stdio: ["ignore", "pipe", "pipe", "ipc"],
+      windowsHide: true,
+    });
+    child.stdout.on("data", (chunk) => { resetOutput += chunk; });
+    child.stderr.on("data", (chunk) => { resetOutput += chunk; });
+    await waitForHealth(resetBase, child);
+    const recovered = await fetch(`${resetBase}/api/admin/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: resetBase },
+      body: JSON.stringify({ username: "verify-recovered", password: resetPassword }),
+    });
+    const recoveredBody = await recovered.json();
+    check(
+      "ADMIN_RESET_PASSWORD recovers the admin account",
+      recovered.status === 200 && recoveredBody.mustChangePassword === false && resetOutput.includes("Admin sign-in reset for verify-recovered") && !resetOutput.includes(resetPassword),
+      resetOutput.slice(-300),
+    );
+    child.kill();
   } finally {
     if (child && child.exitCode == null) child.kill();
     await memory.stop();
