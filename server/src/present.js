@@ -1,6 +1,6 @@
 import { bareDoi, httpUrl, safeHref } from "../../shared/links.js";
 import { READING_LANGS } from "../../shared/catalog.js";
-import { readingMinutes } from "../../shared/reading.js";
+import { excerptText, readingMinutes } from "../../shared/reading.js";
 import { canonicalLink } from "./seed.js";
 
 export function presentAlt(alt, full = false, { article = false } = {}) {
@@ -14,7 +14,7 @@ export function presentAlt(alt, full = false, { article = false } = {}) {
     title: alt.title,
     subtitle: alt.subtitle || "",
     summary: alt.summary || "",
-    excerpt: String(excerptSource).slice(0, 220).trim(),
+    excerpt: excerptText(excerptSource),
     ready: true,
   };
   if (!full) return base;
@@ -75,7 +75,7 @@ export function presentArticle(doc, full = false) {
     tags: Array.isArray(item.tags) ? item.tags : [],
     lang,
     ...(item.updatedAt ? { updatedAt: new Date(item.updatedAt).toISOString() } : {}),
-    excerpt: excerptSource.slice(0, 220).trim(),
+    excerpt: excerptText(excerptSource),
     readingMinutes: readingMinutes({ lang, paragraphs: item.paragraphs, sections: item.sections }),
     alt: presentAlt(item.alt, full, { article: true }),
   };

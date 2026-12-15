@@ -1,7 +1,7 @@
 import { Article, Contributor, Project, Publication } from "./models.js";
 import { presentArticle, presentContributor, presentPublication } from "./present.js";
 import { ISSUED as LEGAL_ISSUED, PROPRIETOR as LEGAL_PROPRIETOR, instruments as legalInstruments } from "../../client/src/legalDocuments.js";
-import { areas, expertise, homeServices, interests, nav, services } from "../../client/src/content.js";
+import { areas, contributorsIntro, expertise, homeServices, interests, nav, services } from "../../client/src/content.js";
 import {
   ACADEMIC_PROFILES,
   ORIGIN,
@@ -53,7 +53,8 @@ export function headBlock(meta) {
     ...(meta.keywords ? [`<meta name="keywords" content="${escapeHtml(meta.keywords)}" />`] : []),
     `<meta name="author" content="${escapeHtml(PROFILE.name)}" />`,
     `<meta name="robots" content="${escapeHtml(robots)}" />`,
-    `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
+    // A noindex page (404, search, desk) should not also point search engines at a canonical URL.
+    ...(/noindex/i.test(robots) ? [] : [`<link rel="canonical" href="${escapeHtml(canonical)}" />`]),
     `<meta property="og:site_name" content="${escapeHtml(PROFILE.name)}" />`,
     `<meta property="og:type" content="${escapeHtml(meta.ogType || "website")}" />`,
     `<meta property="og:title" content="${escapeHtml(title)}" />`,
@@ -599,7 +600,7 @@ async function contributorsDocument() {
   return ready({
     meta,
     bootstrap: { path: "/contributors", items: list },
-    noscript: shell(`<h1>Contributors</h1>${paragraphs([page.description])}${body}`),
+    noscript: shell(`<h1>Contributors</h1>${paragraphs([page.description])}${body}<h2>Writing for this site</h2>${paragraphs(contributorsIntro)}`),
   });
 }
 

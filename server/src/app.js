@@ -214,7 +214,7 @@ export function createApp() {
         }
       },
     }));
-    app.get("*", async (req, res, next) => {
+    app.get("/{*path}", async (req, res, next) => {
       try {
         if (req.path === "/api" || req.path.startsWith("/api/")) return res.status(404).json({ error: "Not found." });
         if (req.path.includes("\0") || req.path.includes("..")) return res.status(404).end();
