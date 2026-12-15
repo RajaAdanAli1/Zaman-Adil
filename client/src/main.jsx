@@ -3,9 +3,10 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { registerAgentTools } from "./agentTools";
-import { loadReadingFonts, loadScriptFont } from "./fonts";
+import { applyInterfaceFonts, loadReadingFonts, loadScriptFont } from "./fonts";
 import "./styles.css";
 
+applyInterfaceFonts();
 registerAgentTools();
 loadScriptFont(document.documentElement.lang);
 const startReadingFonts = () => loadReadingFonts();
