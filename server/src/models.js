@@ -192,3 +192,20 @@ const mediaSchema = new mongoose.Schema(
 mediaSchema.index({ createdAt: -1 });
 
 export const Media = mongoose.model("Media", mediaSchema);
+
+// Desk deletes move the whole record here first, so it can be restored.
+// MongoDB removes trash entries automatically after TRASH_DAYS.
+export const TRASH_DAYS = 30;
+const trashSchema = new mongoose.Schema(
+  {
+    kind: { type: String, required: true, enum: ["publication", "article", "project", "comment", "contributor", "message"] },
+    itemId: { type: mongoose.Schema.Types.ObjectId, required: true },
+    label: { type: String, default: "", maxlength: 300 },
+    data: { type: mongoose.Schema.Types.Mixed, required: true },
+    deletedAt: { type: Date, default: Date.now },
+  },
+  { minimize: false }
+);
+trashSchema.index({ deletedAt: 1 }, { expireAfterSeconds: TRASH_DAYS * 24 * 60 * 60 });
+
+export const Trash = mongoose.model("Trash", trashSchema);

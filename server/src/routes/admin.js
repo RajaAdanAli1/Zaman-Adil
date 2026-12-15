@@ -1,6 +1,7 @@
 import express, { Router } from "express";
 import bcrypt from "bcryptjs";
-import { Article, Comment, approvedComment, Contributor, Media, Message, Pageview, Project, Publication, User } from "../models.js";
+import { Article, Comment, approvedComment, Contributor, Media, Message, Pageview, Project, Publication, Trash, User } from "../models.js";
+import { moveToTrash, restoreFromTrash, trashView } from "../trash.js";
 import { forgetImage, MAX_IMAGE_BYTES, mediaView, storeImage, uploadUrl } from "../media.js";
 import { clearSession, requireAdmin, revokeSession, setSession, signSession, verifyPassword, COOKIE } from "../auth.js";
 import { clearLimit, limitStatus, recordLimit } from "../limit.js";
@@ -179,9 +180,9 @@ router.delete("/publications/:id", requireDesk, async (req, res, next) => {
   try {
     const id = objectId(req.params.id);
     if (!id) return res.status(400).json({ error: "That record could not be found." });
-    const item = await Publication.findByIdAndDelete(id);
-    if (!item) return res.status(404).json({ error: "Publication not found." });
-    res.json({ ok: true });
+    const entry = await moveToTrash("publication", id);
+    if (!entry) return res.status(404).json({ error: "Publication not found." });
+    res.json({ ok: true, trashId: entry._id });
   } catch (error) {
     next(error);
   }
@@ -224,9 +225,9 @@ router.delete("/articles/:id", requireDesk, async (req, res, next) => {
   try {
     const id = objectId(req.params.id);
     if (!id) return res.status(400).json({ error: "That record could not be found." });
-    const item = await Article.findByIdAndDelete(id);
-    if (!item) return res.status(404).json({ error: "Article not found." });
-    res.json({ ok: true });
+    const entry = await moveToTrash("article", id);
+    if (!entry) return res.status(404).json({ error: "Article not found." });
+    res.json({ ok: true, trashId: entry._id });
   } catch (error) {
     next(error);
   }
@@ -269,9 +270,9 @@ router.delete("/projects/:id", requireDesk, async (req, res, next) => {
   try {
     const id = objectId(req.params.id);
     if (!id) return res.status(400).json({ error: "That record could not be found." });
-    const item = await Project.findByIdAndDelete(id);
-    if (!item) return res.status(404).json({ error: "Project not found." });
-    res.json({ ok: true });
+    const entry = await moveToTrash("project", id);
+    if (!entry) return res.status(404).json({ error: "Project not found." });
+    res.json({ ok: true, trashId: entry._id });
   } catch (error) {
     next(error);
   }
@@ -363,9 +364,9 @@ router.delete("/comments/:id", requireDesk, async (req, res, next) => {
   try {
     const id = objectId(req.params.id);
     if (!id) return res.status(400).json({ error: "That record could not be found." });
-    const item = await Comment.findByIdAndDelete(id);
-    if (!item) return res.status(404).json({ error: "Comment not found." });
-    res.json({ ok: true });
+    const entry = await moveToTrash("comment", id);
+    if (!entry) return res.status(404).json({ error: "Comment not found." });
+    res.json({ ok: true, trashId: entry._id });
   } catch (error) {
     next(error);
   }
@@ -408,9 +409,9 @@ router.delete("/contributors/:id", requireDesk, async (req, res, next) => {
   try {
     const id = objectId(req.params.id);
     if (!id) return res.status(400).json({ error: "That record could not be found." });
-    const item = await Contributor.findByIdAndDelete(id);
-    if (!item) return res.status(404).json({ error: "Contributor not found." });
-    res.json({ ok: true });
+    const entry = await moveToTrash("contributor", id);
+    if (!entry) return res.status(404).json({ error: "Contributor not found." });
+    res.json({ ok: true, trashId: entry._id });
   } catch (error) {
     next(error);
   }
@@ -542,9 +543,9 @@ router.delete("/messages/:id", requireDesk, async (req, res, next) => {
   try {
     const id = objectId(req.params.id);
     if (!id) return res.status(400).json({ error: "That record could not be found." });
-    const item = await Message.findByIdAndDelete(id);
-    if (!item) return res.status(404).json({ error: "Message not found." });
-    res.json({ ok: true });
+    const entry = await moveToTrash("message", id);
+    if (!entry) return res.status(404).json({ error: "Message not found." });
+    res.json({ ok: true, trashId: entry._id });
   } catch (error) {
     next(error);
   }
@@ -599,6 +600,50 @@ router.post("/username", requireDesk, async (req, res, next) => {
     await user.save();
     setSession(res, signSession(user));
     res.json({ ok: true, username: user.username });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/trash", requireDesk, async (_req, res, next) => {
+  try {
+    const items = await Trash.find().sort({ deletedAt: -1 }).limit(1000).select("-data");
+    res.json(items.map(trashView));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/trash/:id/restore", requireDesk, async (req, res, next) => {
+  try {
+    const id = objectId(req.params.id);
+    if (!id) return res.status(400).json({ error: "That record could not be found." });
+    const entry = await Trash.findById(id).select("-data");
+    if (!entry) return res.status(404).json({ error: "That item is no longer in the trash." });
+    const restored = await restoreFromTrash(entry);
+    if (restored.error) return res.status(409).json({ error: restored.error });
+    res.json({ ok: true, kind: entry.kind, itemId: entry.itemId });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete("/trash/:id", requireDesk, async (req, res, next) => {
+  try {
+    const id = objectId(req.params.id);
+    if (!id) return res.status(400).json({ error: "That record could not be found." });
+    const entry = await Trash.findByIdAndDelete(id).select("-data");
+    if (!entry) return res.status(404).json({ error: "That item is no longer in the trash." });
+    res.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete("/trash", requireDesk, async (_req, res, next) => {
+  try {
+    const result = await Trash.deleteMany({});
+    res.json({ ok: true, deleted: result.deletedCount || 0 });
   } catch (error) {
     next(error);
   }
