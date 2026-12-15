@@ -1,6 +1,6 @@
 import express, { Router } from "express";
 import bcrypt from "bcryptjs";
-import { Article, Comment, Contributor, Media, Message, Pageview, Project, Publication, User } from "../models.js";
+import { Article, Comment, approvedComment, Contributor, Media, Message, Pageview, Project, Publication, User } from "../models.js";
 import { forgetImage, MAX_IMAGE_BYTES, mediaView, storeImage, uploadUrl } from "../media.js";
 import { clearSession, requireAdmin, revokeSession, setSession, signSession, verifyPassword, COOKIE } from "../auth.js";
 import { clearLimit, limitStatus, recordLimit } from "../limit.js";
@@ -105,12 +105,13 @@ const missingLink = {
 
 router.get("/stats", requireDesk, async (_req, res, next) => {
   try {
-    const [publications, reviews, opinions, projects, comments, unread, views, messages, pages, missing, recent] = await Promise.all([
+    const [publications, reviews, opinions, projects, comments, pendingComments, unread, views, messages, pages, missing, recent] = await Promise.all([
       Publication.countDocuments(),
       Article.countDocuments({ kind: "review" }),
       Article.countDocuments({ kind: "opinion" }),
       Project.countDocuments(),
-      Comment.countDocuments(),
+      Comment.countDocuments(approvedComment),
+      Comment.countDocuments({ approved: false }),
       Message.countDocuments({ isRead: false }),
       Pageview.aggregate([{ $group: { _id: null, total: { $sum: "$views" } } }]),
       Message.find().sort({ createdAt: -1 }).limit(5).select("name email enquiry subject isRead createdAt"),
@@ -128,6 +129,7 @@ router.get("/stats", requireDesk, async (_req, res, next) => {
       opinions,
       projects,
       comments,
+      pendingComments,
       unread,
       views: views[0]?.total || 0,
       messages: messages.map((item) => messageView(item)),
@@ -275,24 +277,42 @@ router.delete("/projects/:id", requireDesk, async (req, res, next) => {
   }
 });
 
+function commentView(item) {
+  const doc = item.toObject ? item.toObject() : item;
+  return {
+    _id: doc._id,
+    name: doc.name,
+    email: doc.email || "",
+    body: doc.body,
+    reply: doc.reply || "",
+    repliedAt: doc.repliedAt || null,
+    repliedBy: doc.repliedBy || "",
+    articleSlug: doc.articleSlug,
+    articleKind: doc.articleKind,
+    approved: doc.approved !== false,
+    createdAt: doc.createdAt,
+  };
+}
+
 router.get("/comments", requireDesk, async (_req, res, next) => {
   try {
     const items = await Comment.find().sort({ createdAt: -1 }).limit(1000).select("-ipHash");
-    res.json(items.map((item) => {
-      const doc = item.toObject ? item.toObject() : item;
-      return {
-        _id: doc._id,
-        name: doc.name,
-        email: doc.email || "",
-        body: doc.body,
-        reply: doc.reply || "",
-        repliedAt: doc.repliedAt || null,
-        repliedBy: doc.repliedBy || "",
-        articleSlug: doc.articleSlug,
-        articleKind: doc.articleKind,
-        createdAt: doc.createdAt,
-      };
-    }));
+    res.json(items.map(commentView));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch("/comments/:id", requireDesk, async (req, res, next) => {
+  try {
+    const id = objectId(req.params.id);
+    if (!id) return res.status(400).json({ error: "That record could not be found." });
+    if (typeof req.body?.approved !== "boolean") {
+      return res.status(400).json({ error: "Say whether the comment is approved." });
+    }
+    const item = await Comment.findByIdAndUpdate(id, { approved: req.body.approved }, { returnDocument: "after" }).select("-ipHash");
+    if (!item) return res.status(404).json({ error: "Comment not found." });
+    res.json(commentView(item));
   } catch (error) {
     next(error);
   }
@@ -309,6 +329,8 @@ router.post("/comments/:id/reply", requireDesk, async (req, res, next) => {
     item.reply = parsed.value;
     item.repliedAt = new Date();
     item.repliedBy = "Dr. Adil Zaman";
+    // Replying publishes the conversation, so it approves the comment too.
+    item.approved = true;
     await item.save();
     if (item.email) {
       try {
@@ -331,18 +353,7 @@ router.post("/comments/:id/reply", requireDesk, async (req, res, next) => {
         // Public reply is saved even if email delivery is unavailable.
       }
     }
-    res.json({
-      _id: item._id,
-      name: item.name,
-      email: item.email || "",
-      body: item.body,
-      reply: item.reply,
-      repliedAt: item.repliedAt,
-      repliedBy: item.repliedBy,
-      articleSlug: item.articleSlug,
-      articleKind: item.articleKind,
-      createdAt: item.createdAt,
-    });
+    res.json(commentView(item));
   } catch (error) {
     next(error);
   }
