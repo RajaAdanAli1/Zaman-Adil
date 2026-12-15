@@ -7,3 +7,9 @@ server/.env
 server/data
 npm-debug.log*
 legacy-images-backup-*.json
+
+# Build output: Hostinger runs `npm run build` on deploy, and server.js rebuilds it at startup when stale.
+client/dist
+
+# Local logs and working documents
+*-runtime-logs.txt

@@ -359,6 +359,44 @@ async function main() {
     });
     const gone = await (await fetch(`${base}/current-projects`)).text();
     check("desk deletes clear cached pages", removed.ok && !gone.includes(projectTitle));
+    const opinions = await (await fetch(`${base}/api/articles?kind=opinion`)).json();
+    const opinionSlug = opinions.items?.[0]?.slug || "";
+    const commentsUrl = `${base}/api/comments?kind=opinion&slug=${encodeURIComponent(opinionSlug)}`;
+    const posted = await fetch(`${base}/api/comments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: base },
+      body: JSON.stringify({ kind: "opinion", slug: opinionSlug, name: "Verify reader", body: "Verify moderation comment" }),
+    });
+    const postedBody = await posted.json();
+    const hidden = await (await fetch(commentsUrl)).json();
+    check(
+      "new comments wait for review",
+      posted.status === 201 && postedBody.pending === true && !hidden.items.some((item) => item.body === "Verify moderation comment"),
+    );
+    const queue = await (await fetch(`${base}/api/admin/comments`, { headers: { Cookie: renewed } })).json();
+    const queued = queue.find((item) => item.body === "Verify moderation comment");
+    const deskStats = await (await fetch(`${base}/api/admin/stats`, { headers: { Cookie: renewed } })).json();
+    check("desk lists comments awaiting review", queued?.approved === false && deskStats.pendingComments >= 1);
+    const anonymousApprove = await fetch(`${base}/api/admin/comments/${queued?._id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Origin: base },
+      body: JSON.stringify({ approved: true }),
+    });
+    check("approving a comment needs a desk session", anonymousApprove.status === 401);
+    const approved = await fetch(`${base}/api/admin/comments/${queued?._id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Origin: base, Cookie: renewed },
+      body: JSON.stringify({ approved: true }),
+    });
+    const shown = await (await fetch(commentsUrl)).json();
+    check("approved comments are published", approved.status === 200 && shown.items.some((item) => item.body === "Verify moderation comment"));
+    await fetch(`${base}/api/admin/comments/${queued?._id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Origin: base, Cookie: renewed },
+      body: JSON.stringify({ approved: false }),
+    });
+    const unpublished = await (await fetch(commentsUrl)).json();
+    check("unpublished comments are hidden again", !unpublished.items.some((item) => item.body === "Verify moderation comment"));
     const removedBody = removed.ok ? await removed.json() : {};
     const trashList = await (await fetch(`${base}/api/admin/trash`, { headers: { Cookie: renewed } })).json();
     check("desk deletes go to the trash", Boolean(removedBody.trashId) && trashList.some((entry) => entry._id === removedBody.trashId && entry.kind === "project"));
@@ -446,6 +484,39 @@ async function main() {
       "ADMIN_RESET_PASSWORD recovers the admin account",
       recovered.status === 200 && recoveredBody.mustChangePassword === false && resetOutput.includes("Admin sign-in reset for verify-recovered") && !resetOutput.includes(resetPassword),
       resetOutput.slice(-300),
+    );
+    child.kill();
+    await new Promise((resolve) => child.once("close", resolve));
+
+    const secondPort = await freePort();
+    const secondBase = `http://127.0.0.1:${secondPort}`;
+    let secondOutput = "";
+    child = spawn(process.execPath, ["server.js"], {
+      cwd: root,
+      env: childEnv({
+        PORT: String(secondPort),
+        HOST: "127.0.0.1",
+        JWT_SECRET: jwt,
+        MONGODB_URI: mongoUri,
+        ADMIN_USERNAME: " verify-second ",
+        ADMIN_RESET_PASSWORD: `"${resetPassword}"`,
+        TRUST_PROXY: "0",
+      }),
+      stdio: ["ignore", "pipe", "pipe", "ipc"],
+      windowsHide: true,
+    });
+    child.stdout.on("data", (chunk) => { secondOutput += chunk; });
+    child.stderr.on("data", (chunk) => { secondOutput += chunk; });
+    await waitForHealth(secondBase, child);
+    const secondLogin = await fetch(`${secondBase}/api/admin/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: secondBase },
+      body: JSON.stringify({ username: "verify-second", password: resetPassword }),
+    });
+    check(
+      "a new ADMIN_USERNAME with the same reset password still applies, quotes and spaces trimmed",
+      secondLogin.status === 200 && secondOutput.includes("Admin sign-in reset for verify-second"),
+      secondOutput.slice(-300),
     );
     child.kill();
   } finally {

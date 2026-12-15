@@ -45,7 +45,6 @@ export function Comments({ slug, kind }) {
       });
       form.reset();
       setStatus(t.commentThanks);
-      load();
     } catch (err) {
       setError(err.message || "Unable to post the comment.");
     } finally {
@@ -84,7 +83,7 @@ export function Comments({ slug, kind }) {
         </ul>
       )}
       <form className="comment-form contact-form" onSubmit={submit}>
-        {status && <p className="notice">{status}</p>}
+        {status && <p className="notice" role="status">{status}</p>}
         {error && <p className="notice error" role="alert">{error}</p>}
         <label className="field">
           {t.commentName}

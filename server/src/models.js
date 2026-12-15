@@ -129,6 +129,9 @@ const commentSchema = new mongoose.Schema({
   repliedAt: { type: Date, default: null },
   repliedBy: { type: String, default: "", maxlength: 120 },
   ipHash: { type: String, default: "", maxlength: 64 },
+  // New comments wait for approval in the desk. Comments saved before
+  // moderation existed have no field and count as approved.
+  approved: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now },
 });
 commentSchema.index({ articleSlug: 1, articleKind: 1, createdAt: -1 });
@@ -168,6 +171,8 @@ export const Message = mongoose.model("Message", messageSchema);
 export const User = mongoose.model("User", userSchema);
 export const Pageview = mongoose.model("Pageview", pageviewSchema);
 export const Comment = mongoose.model("Comment", commentSchema);
+// Matches approved comments, including ones saved before moderation existed.
+export const approvedComment = { approved: { $ne: false } };
 export const Project = mongoose.model("Project", projectSchema);
 export const Contributor = mongoose.model("Contributor", contributorSchema);
 
