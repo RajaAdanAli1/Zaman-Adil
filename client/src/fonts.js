@@ -17,6 +17,13 @@ function loadStylesheet(href) {
   document.head.appendChild(link);
 }
 
+// The interface fonts are preloaded in index.html. The CSP (script-src 'self')
+// blocks an inline onload handler, so switch the preload to a stylesheet here.
+export function applyInterfaceFonts() {
+  const link = document.getElementById("ui-fonts");
+  if (link && link.rel !== "stylesheet") link.rel = "stylesheet";
+}
+
 export function loadReadingFonts() {
   loadStylesheet(READING);
 }
