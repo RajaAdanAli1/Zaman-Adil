@@ -108,6 +108,8 @@ const userSchema = new mongoose.Schema({
   passwordHash: { type: String, required: true },
   mustChangePassword: { type: Boolean, default: true },
   sessionVersion: { type: Number, default: 0 },
+  // bcrypt hash of the last ADMIN_RESET_PASSWORD applied, so a reset runs once per value.
+  resetHash: { type: String, default: "" },
 });
 
 const pageviewSchema = new mongoose.Schema({
