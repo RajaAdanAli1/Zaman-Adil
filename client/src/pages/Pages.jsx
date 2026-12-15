@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { safeHref } from "../../../shared/links.js";
-import { enquiries, expertise, interests, services } from "../content";
+import { contributorsIntro, enquiries, expertise, interests, services } from "../content";
 import { usePage } from "../components/Chrome";
 import { ReadingBar } from "../components/ReadingBar";
 import { selectEdition, textLang, typeLabel } from "../../../shared/reading.js";
 import { LiveText } from "../components/LiveText";
 import { useReading } from "../reading";
 import { ISSUED, PROPRIETOR, instruments } from "../legalDocuments";
-import { ACADEMIC_PROFILES, PROFILE } from "../../../shared/seo.js";
+import { ACADEMIC_PROFILES, PAGES, PROFILE } from "../../../shared/seo.js";
 import { StoryCard } from "../components/Cards";
 
 export function About() {
@@ -68,7 +68,7 @@ export function About() {
 
 export function Contributors() {
   const [items, setItems] = useState(null);
-  usePage("Contributors", "Writers and researchers who contribute opinion, reviews and commentary on zamanadil.com.");
+  usePage("Contributors", PAGES["/contributors"].description);
 
   useEffect(() => {
     api("/api/contributors")
@@ -107,6 +107,18 @@ export function Contributors() {
             ))}
           </div>
         )}
+        <section className="contributors-about" aria-labelledby="contributors-about-heading">
+          <h2 id="contributors-about-heading">Writing for this site</h2>
+          <p>{contributorsIntro[0]}</p>
+          <p>
+            The views in contributed pieces belong to their authors. The{" "}
+            <Link to="/disclaimer">Academic and Editorial Disclaimer</Link> explains how opinion, reviews and translations on zamanadil.com should be read.
+          </p>
+          <p>
+            To propose an opinion piece or a research review, send a short summary of the topic through the{" "}
+            <Link to="/contact">contact page</Link>.
+          </p>
+        </section>
       </div>
     </article>
   );
@@ -487,7 +499,8 @@ function LinkedText({ text }) {
 
 export function Legal({ kind }) {
   const doc = instruments[kind];
-  usePage(doc.title, doc.description);
+  // The search description lives in shared/seo.js; the document's own summary stays as its lede.
+  usePage(doc.title, PAGES[`/${kind}`]?.description || doc.description);
   const others = [
     ["/privacy", "Privacy Notice"],
     ["/disclaimer", "Academic and Editorial Disclaimer"],

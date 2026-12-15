@@ -67,7 +67,7 @@ export const PAGES = {
   "/contributors": {
     title: "Contributors",
     description:
-      "Writers and researchers who contribute opinion, reviews and commentary on zamanadil.com.",
+      "Meet the writers and researchers who contribute opinion pieces, research reviews and commentary on politics, society and policy to zamanadil.com.",
   },
   "/expertise": {
     title: "Research Expertise",
@@ -117,7 +117,7 @@ export const PAGES = {
   "/accessibility": {
     title: "Accessibility Statement",
     description:
-      "The accessibility aim for zamanadil.com, the limits that are known, and how to report a barrier.",
+      "How zamanadil.com works towards WCAG 2.2 Level AA, the parts of the site that do not yet conform, and how to report an accessibility barrier.",
   },
 };
 
@@ -131,7 +131,7 @@ export function clip(text, max = 158) {
 
 export function documentTitle(title) {
   const raw = String(title || PROFILE.name).replace(/\s+/g, " ").trim();
-  const branded = /Dr\.?\s+Adil/i.test(raw) ? raw : `${raw} · ${PROFILE.name}`;
+  const branded = /Dr\.?\s+Adil/i.test(raw) ? raw : `${raw} | ${PROFILE.name}`;
   const chosen = branded.length <= 60 ? branded : raw;
   if (chosen.length <= 60) return chosen;
   const cut = chosen.slice(0, 57);

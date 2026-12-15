@@ -1991,6 +1991,9 @@ td, th { overflow-wrap: break-word; }
   display: grid;
   gap: 0.55rem;
 }
+.contributors-about { max-width: 46rem; margin-top: clamp(2rem, 4vw, 3rem); }
+.contributors-about h2 { margin-bottom: 0.6rem; }
+.contributors-about p { color: var(--muted); }
 .contributor-grid {
   display: grid;
   gap: 1.1rem;

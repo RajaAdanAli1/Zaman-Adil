@@ -13,6 +13,7 @@ import {
   robotsFor,
   scholarlyNode,
   socialFields,
+  PAGES,
 } from "../../shared/seo.js";
 
 export { articleNode, breadcrumbNode, itemListNode, scholarlyNode };
@@ -58,8 +59,13 @@ function upsertLink(rel, href) {
   node.setAttribute("href", href);
 }
 
-export function applyHead({ title, description, path, robots, image, imageAlt, lang, languages, jsonLd, ogType, keywords }) {
-  if (!title) return;
+export function applyHead({ title: pageTitle, description: pageDescription, path, robots, image, imageAlt, lang, languages, jsonLd, ogType, keywords }) {
+  if (!pageTitle) return;
+  // Static pages use the same title and description as the server-rendered head
+  // (shared/seo.js PAGES), so the browser tab and crawlers never disagree.
+  const known = lang === "ur" ? null : PAGES[path || "/"];
+  const title = known?.title || pageTitle;
+  const description = known?.description || pageDescription;
   const branded = documentTitle(title);
   const summary = clip(description || "");
   const url = `${ORIGIN}${path && path !== "/" ? path : "/"}`;
@@ -72,8 +78,9 @@ export function applyHead({ title, description, path, robots, image, imageAlt, l
   if (keywords) upsertMeta("name", "keywords", keywords);
   else document.head.querySelector('meta[name="keywords"]')?.remove();
   upsertMeta("name", "author", PROFILE.name);
-  upsertMeta("name", "robots", robots || robotsFor(path || "/"));
-  upsertLink("canonical", url);
+  const robotsValue = robots || robotsFor(path || "/");
+  upsertMeta("name", "robots", robotsValue);
+  upsertLink("canonical", /noindex/i.test(robotsValue) ? "" : url);
   upsertMeta("property", "og:site_name", PROFILE.name);
   upsertMeta("property", "og:type", ogType || "website");
   upsertMeta("property", "og:title", branded);
@@ -115,4 +122,5 @@ export function applyHead({ title, description, path, robots, image, imageAlt, l
 
 export function applyRobots(content) {
   upsertMeta("name", "robots", content);
+  if (/noindex/i.test(content)) upsertLink("canonical", "");
 }

@@ -72,3 +72,11 @@ export const enquiries = [
   "Website / Media",
   "Other",
 ];
+
+// Intro copy for /contributors. Shared by the React page and the server-rendered
+// fallback so crawlers and readers see the same text.
+export const contributorsIntro = [
+  "Contributors are academics, researchers and writers whose work appears in the Opinion & Blogs and Research Reviews sections of this site. Each profile lists the contributor's role and affiliation, with links to the pieces they have published here.",
+  "The views in contributed pieces belong to their authors. The Academic and Editorial Disclaimer explains how opinion, reviews and translations on zamanadil.com should be read.",
+  "To propose an opinion piece or a research review, send a short summary of the topic through the contact page.",
+];
