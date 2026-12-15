@@ -164,7 +164,7 @@ router.put("/publications/:id", requireDesk, async (req, res, next) => {
     if (!id) return res.status(400).json({ error: "That record could not be found." });
     const parsed = publicationFrom(req.body, { partial: true });
     if (parsed.error) return res.status(400).json({ error: parsed.error });
-    const item = await Publication.findByIdAndUpdate(id, parsed.value, { new: true, runValidators: true });
+    const item = await Publication.findByIdAndUpdate(id, parsed.value, { returnDocument: "after", runValidators: true });
     if (!item) return res.status(404).json({ error: "Publication not found." });
     res.json(item);
   } catch (error) {
@@ -209,7 +209,7 @@ router.put("/articles/:id", requireDesk, async (req, res, next) => {
     if (!id) return res.status(400).json({ error: "That record could not be found." });
     const parsed = articleFrom(req.body, { partial: true });
     if (parsed.error) return res.status(400).json({ error: parsed.error });
-    const item = await Article.findByIdAndUpdate(id, parsed.value, { new: true, runValidators: true });
+    const item = await Article.findByIdAndUpdate(id, parsed.value, { returnDocument: "after", runValidators: true });
     if (!item) return res.status(404).json({ error: "Article not found." });
     res.json(item);
   } catch (error) {
@@ -254,7 +254,7 @@ router.put("/projects/:id", requireDesk, async (req, res, next) => {
     if (!id) return res.status(400).json({ error: "That record could not be found." });
     const parsed = projectFrom(req.body, { partial: true });
     if (parsed.error) return res.status(400).json({ error: parsed.error });
-    const item = await Project.findByIdAndUpdate(id, parsed.value, { new: true, runValidators: true });
+    const item = await Project.findByIdAndUpdate(id, parsed.value, { returnDocument: "after", runValidators: true });
     if (!item) return res.status(404).json({ error: "Project not found." });
     res.json(item);
   } catch (error) {
@@ -384,7 +384,7 @@ router.put("/contributors/:id", requireDesk, async (req, res, next) => {
     if (!id) return res.status(400).json({ error: "That record could not be found." });
     const parsed = contributorFrom(req.body, { partial: true });
     if (parsed.error) return res.status(400).json({ error: parsed.error });
-    const item = await Contributor.findByIdAndUpdate(id, parsed.value, { new: true, runValidators: true });
+    const item = await Contributor.findByIdAndUpdate(id, parsed.value, { returnDocument: "after", runValidators: true });
     if (!item) return res.status(404).json({ error: "Contributor not found." });
     res.json(item);
   } catch (error) {
@@ -417,7 +417,7 @@ router.patch("/messages/:id/read", requireDesk, async (req, res, next) => {
   try {
     const id = objectId(req.params.id);
     if (!id) return res.status(400).json({ error: "That record could not be found." });
-    const item = await Message.findByIdAndUpdate(id, { isRead: true }, { new: true }).select("-ipHash");
+    const item = await Message.findByIdAndUpdate(id, { isRead: true }, { returnDocument: "after" }).select("-ipHash");
     if (!item) return res.status(404).json({ error: "Message not found." });
     res.json(messageView(item, { includeBody: true }));
   } catch (error) {
